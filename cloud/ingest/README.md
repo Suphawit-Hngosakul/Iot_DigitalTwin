@@ -31,21 +31,15 @@ pip install -r cloud/ingest/requirements-dev.txt
 python -m pytest cloud/ingest/tests -q
 ```
 
-## Deploy (ต้องได้ OK ก่อน)
+## Deploy
 
-```bash
-python cloud/ingest/make_token.py IOTW-A001     # ทำทีละเครื่อง
-cd cloud/infra
-cp terraform.tfvars.example terraform.tfvars    # ใส่ bucket_name + hash
-terraform init && terraform plan && terraform apply
-terraform output ingest_url                     # → .env INGEST_URL
-```
+ingest deploy พร้อมทั้งระบบด้วย `python cloud/infra/deploy.py` ดู [`docs/deploy.md`](../../docs/deploy.md) (สร้าง token ขั้น 4, ใส่ hash ใน tfvars ขั้น 5) แล้วดู URL ด้วย `terraform -chdir=cloud/infra output -raw ingest_url`
 
-ทดสอบด้วย curl:
+ทดสอบด้วย curl (bash, `INGEST_URL` = ค่าจาก `ingest_url`, `DEVICE_TOKEN` = token ของเครื่อง):
 
 ```bash
 curl -i -X POST "$INGEST_URL" \
-  -H "Authorization: Bearer $DEVICE_TOKEN_WALK_01" \
+  -H "Authorization: Bearer $DEVICE_TOKEN" \
   -H "X-Device-Id: IOTW-A001" -H "X-Chunk-Id: 12-1-4" \
   -H "Content-Type: text/csv" --data-binary @cloud/pipeline/tests/fixtures/good.csv
 ```

@@ -11,20 +11,17 @@
 
 ค่า WIF (project number, pool, provider, service account) อยู่ในตัวแปร `gee_wif` ของ `cloud/infra/variables.tf` ไม่ใช่ความลับ Terraform สร้างเป็น JSON ส่งเข้า env `GEE_WIF_CONFIG` ของ Lambda ถ้าเปลี่ยน project (spec 50 ทาง ข) ให้ override `gee_project`, `gee_assets`, `gee_wif` ใน `terraform.tfvars` โดยไม่ต้องแก้โค้ด
 
-ฝั่ง Google ต้องมี: identity pool + AWS provider ที่ผูกกับ AWS account ของเรา (ตอนนี้ provider `viewwyeiei` = account 006096426825, attribute condition อนุญาต `arn:aws:sts::<account>:assumed-role/iot-dt-satellite-lambda`), สิทธิ์ `roles/iam.workloadIdentityUser` ให้ principalSet `.../attribute.aws_role/<ค่า terraform output satellite_wif_role>` บน service account และ asset ที่แชร์ให้ service account แล้ว
+ฝั่ง Google ต้องมี: identity pool + AWS provider ที่ผูกกับ AWS account ของเรา (1 AWS account = 1 provider ใส่ `provider_id` ของ account ที่ใช้ใน `gee_wif`, attribute condition อนุญาต `arn:aws:sts::<account>:assumed-role/iot-dt-satellite-lambda`), สิทธิ์ `roles/iam.workloadIdentityUser` ให้ principalSet `.../attribute.aws_role/<ค่า terraform output satellite_wif_role>` บน service account และ asset ที่แชร์ให้ service account แล้ว
 
 ## สร้าง layer แล้ว deploy
 
-```bash
-# ใน cloud/infra/terraform.tfvars: satellite_enabled = true
-cd cloud/infra && terraform apply   # รัน build_layer.py ให้เอง -> layer/build/gee-layer.zip (~30 MB)
-```
+`satellite_enabled = true` เป็นค่าเริ่มต้น deploy พร้อมทั้งระบบด้วย `python cloud/infra/deploy.py` (ดู [`docs/deploy.md`](../../docs/deploy.md) ขั้น 7 สำหรับฝั่ง Google) Terraform รัน `layer/build_layer.py` ให้เอง ได้ `layer/build/gee-layer.zip` (~30 MB)
 
 - Terraform รัน `build_layer.py` ให้เองตอน apply ครั้งแรก และรันใหม่เฉพาะตอน `requirements.txt` หรือ `build_layer.py` เปลี่ยน เครื่องที่รัน Terraform ต้องมี Python + pip และออกเน็ตได้ (ตั้ง `python_cmd = "python3"` ถ้าเครื่องไม่มีคำสั่ง `python`)
 - ถ้ามี zip สำเร็จรูปอยู่แล้ว ตั้ง `gee_layer_zip` แทน Terraform จะไม่ build เอง
 - `build_layer.py` ดึง wheel ของ manylinux x86_64 / Python 3.12 ให้เอง รันบน Windows ได้ (รันมือก็ได้ถ้าอยากเช็กก่อน)
 - zip อยู่ใน `build/` ที่ gitignore ไว้ ห้าม commit ไฟล์ zip ถ้าจะเปลี่ยนเวอร์ชันให้แก้ `layer/requirements.txt`
-- `satellite_enabled = true` สร้างทั้ง layer, test Lambda และ `satellite_ingest` + EventBridge รายวันในครั้งเดียว (ใช้ layer และค่า WIF ชุดเดียวกัน)
+- `satellite_enabled = true` สร้างทั้ง layer, test Lambda และ `satellite_ingest` + EventBridge รายวันในครั้งเดียว (ใช้ layer และค่า WIF ชุดเดียวกัน) ปิดด้วย `false`
 
 ## ทดสอบ
 
@@ -64,7 +61,7 @@ curated/satellite/catalog.json           # สารบัญ: ฉากล่�
 
 ### รันมือ / backfill
 
-timeout ของ Lambda สูงสุด 900 s พอสำหรับประมาณ 1–2 เดือนต่อครั้ง ให้ backfill ทีละช่วง (แนะนำ 2021–ปัจจุบัน)
+**backfill ทั้งชุดให้ใช้ `python cloud/infra/post_apply.py satellite merge`** (ดึงทีละเดือน, ปิด trigger ของ merge/analytics ระหว่างทำ กัน Lambda 429 และอีเมลแจ้งเตือนรัว) คำสั่งด้านล่างใช้เมื่ออยากสั่งทีละช่วงเอง timeout ของ Lambda 900 s พอสำหรับประมาณ 1–2 เดือนต่อครั้ง
 
 ```bash
 # ดึงรายฉากทีละ 2 เดือน (composite ของฤดูในช่วงนั้นสร้างให้อัตโนมัติ)

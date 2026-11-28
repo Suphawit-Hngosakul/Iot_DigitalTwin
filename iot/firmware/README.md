@@ -7,18 +7,19 @@
 iot/firmware/
 ├── README.md               # คู่มือนี้
 └── main/                   # Arduino sketch (ชื่อโฟลเดอร์ต้องตรงกับ main.ino)
-    ├── main.ino            # จุดเริ่ม: setup() ลำดับบูต, ตารางสร้าง 6 task, loop() พิมพ์ [STAT] ทุก 10 s
+    ├── main.ino            # จุดเริ่ม: setup() ลำดับบูต, ตารางสร้าง task (6 ตัว + 3 ตัวของเน็ตเมื่อ `NET_ENABLED`), loop() พิมพ์ [STAT] ทุก 10 s
     ├── config.h            # ค่าคงที่ทั้งหมด: ขา, ค่าเริ่มต้น [setup], buffer/stack, เกณฑ์ Data Quality
-    ├── secrets.example.h   # แม่แบบ Wi-Fi → คัดลอกเป็น secrets.h
-    ├── secrets.h           # Wi-Fi จริงของเครื่อง (git ไม่เก็บ)
+    ├── secrets.example.h   # แม่แบบ Wi-Fi + DEVICE_TOKEN + INGEST_URL + WSS_URL → คัดลอกเป็น secrets.h
+    ├── secrets.h           # ค่าจริงของเครื่อง (git ไม่เก็บ)
     ├── globals.h/.cpp      # ตัวแปรใช้ร่วม: struct ข้อมูลเซนเซอร์, mutex, คิว audio, สถานะ, MutexLock, readXxxSafe()
     ├── settings.h/.cpp     # ค่าที่แก้ได้ตอนรัน เก็บใน NVS: โหลด/บันทึก/รีเซ็ต, ตรวจช่วง, Device ID จาก MAC, Session
     ├── config_portal.h/.cpp # Setup Mode: ปุ่ม BOOT, Wi-Fi AP + หน้าเว็บตั้งค่า + ตั้งเวลา RTC
-    ├── wifi_ntp.h/.cpp     # ตอนบูต: ต่อ Wi-Fi → ดึงเวลา NTP ตั้ง RTC → ปิด Wi-Fi
+    ├── wifi_ntp.h/.cpp     # ตอนบูต: ต่อ Wi-Fi → NTP ตั้ง RTC แล้ว netTask ต่อ Wi-Fi ค้างไว้ + reconnect (#5)
     ├── rtc_helper.h/.cpp   # DS3231: อ่าน/ตั้งเวลา, Time_Valid, ตั้งจากเวลา GPS, สร้างชื่อไฟล์/โฟลเดอร์, มาโคร LOG()
     ├── audio_engine.h/.cpp # ไมค์ INMP441 (I2S): micTask, header WAV, init ไดรเวอร์ใหม่เมื่อ error
     ├── sd_logger.h/.cpp    # หัวใจการบันทึก: mount SD, คำนวณ dB SPL/dBA, เขียน WAV + CSV + Flags, remount, sdProcessTask
     ├── csv_uploader.h/.cpp # อัป CSV จาก SD ขึ้น ingest ตาม cursor `.idx` + backfill: uploadTask (ข้อ 7)
+    ├── rt_client.h/.cpp    # ส่งค่าสดผ่าน ws:// ไป hub: rtTask (ข้อ 8)
     ├── sensors.h/.cpp      # BH1750 (กรอง median+EMA, คาลิเบต) และ DHT22 (offset): luxTask, dhtTask
     ├── gps_handler.h/.cpp  # GPS NEO-8M (UART2 + TinyGPSPlus): gpsProbe ตอนบูต, gpsTask
     └── oled_display.h/.cpp # จอ SH1106 (U8g2): หน้าสถานะตอนบูต และ oledTask หน้าหลัก
@@ -223,15 +224,15 @@ iot/firmware/
 
 1. `python cloud/ingest/make_token.py <device_id>` → ได้ 2 ค่า
    - `token :` ยาว **43 ตัว** (A-Z a-z 0-9 `-` `_`) → `secrets.h`: `#define DEVICE_TOKEN "..."`
-   - `tfvars :` hash ยาว **64 ตัว** (0-9 a-f) → `cloud/infra/terraform.tfvars` แล้ว `terraform apply`
+   - `tfvars :` hash ยาว **64 ตัว** (0-9 a-f) → `device_token_hashes` ใน `cloud/infra/terraform.tfvars` แล้ว `python cloud/infra/deploy.py`
    - **อย่าสลับ:** ใส่ hash ใน `secrets.h` = ได้ 401 ตลอด · เช็กว่าคู่กัน: `echo -n '<token>' | sha256sum` ต้องได้ hash ตัวเดียวกับใน tfvars
-2. Ingest URL = `terraform output relay_url` (`http://<relay-ip>:8080/ingest`) ตั้งในหน้า Setup หรือ `INGEST_URL` ใน `secrets.h` — **ค่าที่บันทึกในหน้า Setup (NVS) ทับค่าใน `secrets.h`** ถ้าเคยบันทึกไว้ต้องแก้ในหน้า Setup
+2. Ingest URL = `terraform -chdir=cloud/infra output relay_url` (`http://<relay-ip>:8080/ingest`) ตั้งในหน้า Setup หรือ `INGEST_URL` ใน `secrets.h` — **ค่าที่บันทึกในหน้า Setup (NVS) ทับค่าใน `secrets.h`** ถ้าเคยบันทึกไว้ต้องแก้ในหน้า Setup
 3. `Device ID` ของเครื่องต้องตรงกับที่ใช้สร้าง token
 4. flash แล้วดู Serial: `[CFG] INGEST='http://...' ... TOKEN=set` → `[UPL] POST <chunk> ... code=200`
 
 ว่าง Ingest URL หรือ `DEVICE_TOKEN` อย่างใดอย่างหนึ่ง = ไม่อัป
 
-**ส่งบ่อยแค่ไหน:** เขียน SD ทุก 1 วินาที แต่ส่งเป็นก้อน — ช่วงส่งย้อนหลัง ก้อนละ 300 แถวทุก ~10 วินาที · ตามทันแล้ว รอครบ 300 แถว (~5 นาทีที่ CSV=1000ms) หรือส่งเท่าที่มีเมื่อครบ `UPLOAD_PARTIAL_MS` → ~12–13 ไฟล์/ชั่วโมง/เครื่อง (~32 KB/ไฟล์) ข้อมูลบน S3 ช้ากว่าจริง ~5 นาที (realtime เป็นงาน #6)
+**ส่งบ่อยแค่ไหน:** เขียน SD ทุก 1 วินาที แต่ส่งเป็นก้อน — ช่วงส่งย้อนหลัง ก้อนละ 300 แถวทุก ~10 วินาที · ตามทันแล้ว รอครบ 300 แถว (~5 นาทีที่ CSV=1000ms) หรือส่งเท่าที่มีเมื่อครบ `UPLOAD_PARTIAL_MS` → ~12–13 ไฟล์/ชั่วโมง/เครื่อง (~32 KB/ไฟล์) ข้อมูลบน S3 ช้ากว่าจริง ~5 นาที (ค่าสดดูได้ทาง realtime ข้อ 8)
 
 **ปลายทางบน S3:** `raw/csv/device_id=<id>/date=<YYYY-MM-DD>/hour=<HH>/part-<session>-<first>-<last>.csv` (วัน/ชั่วโมงตาม DateTime ในแถว เวลาไทย) ก้อนที่คร่อมชั่วโมงถูก ingest แยกเป็นไฟล์ชื่อเดียวกันในแต่ละชั่วโมง · pipeline (สเปค 30) รวมเป็น Parquet รายชั่วโมงทีหลัง
 
@@ -268,7 +269,7 @@ iot/firmware/
 
 **เปิดใช้:**
 
-1. `terraform apply` ใน `cloud/infra` (`hub_enabled = true` เป็นค่าเริ่ม) → `terraform output hub_device_url` ได้ `ws://<relay-ip>:8081/device`
+1. deploy ตาม [`docs/deploy.md`](../../docs/deploy.md) (`hub_enabled = true` เป็นค่าเริ่ม) → `terraform -chdir=cloud/infra output hub_device_url` ได้ `ws://<relay-ip>:8081/device`
 2. ใส่ในหน้า Setup ช่อง **Realtime URL (hub)** หรือ `WSS_URL` ใน `secrets.h` (ค่าในหน้า Setup ทับ `secrets.h` เหมือน Ingest URL)
 3. ใช้ `DEVICE_TOKEN` ตัวเดียวกับอัป CSV ไม่ต้องสร้างใหม่
 4. flash แล้วดู Serial: `[RT] connected to …:8081/device …` และใน `[STAT]` มี `RT:UP Sent:<n>`
