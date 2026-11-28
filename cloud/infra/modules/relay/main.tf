@@ -1,10 +1,10 @@
 # EC2 HTTP -> HTTPS relay for the ESP32 uploader (decision 2026-11-17:
 # the board has no RAM for TLS while recording, see cloud/relay/relay.py).
 # The same instance runs the realtime hub (ws:// :8081, D22, spec 22) so the
-# board talks to one IP and both stop/start together with the lab.
-# Learner Lab: default VPC, no instance profile needed (relay only calls the
-# public ingest API). The Elastic IP keeps the address when the lab stops and
-# starts the instance.
+# board talks to one IP and both stop/start together.
+# Default VPC. The relay only calls the public ingest API; the instance profile
+# below is just for SSM Session Manager (no SSH, plan R5). The Elastic IP keeps
+# the address if the instance is stopped and started.
 terraform {
   required_providers {
     aws = { source = "hashicorp/aws" }
@@ -54,11 +54,6 @@ variable "allowed_cidrs" {
   default     = ["0.0.0.0/0"]
 }
 
-variable "ssh_cidrs" {
-  description = "Port 22 for reading logs; empty = closed. EC2 Instance Connect (console) in us-east-1 = 18.206.107.24/29"
-  type        = list(string)
-  default     = []
-}
 
 data "aws_ami" "al2023" {
   most_recent = true
@@ -89,17 +84,6 @@ resource "aws_security_group" "relay" {
       to_port     = var.hub_port
       protocol    = "tcp"
       cidr_blocks = var.allowed_cidrs
-    }
-  }
-
-  dynamic "ingress" {
-    for_each = length(var.ssh_cidrs) > 0 ? [1] : []
-    content {
-      description = "ssh (logs)"
-      from_port   = 22
-      to_port     = 22
-      protocol    = "tcp"
-      cidr_blocks = var.ssh_cidrs
     }
   }
 
@@ -143,9 +127,35 @@ locals {
   EOT
 }
 
+# No SSH (plan R5): logs are read with SSM Session Manager (console: EC2 > Connect >
+# Session Manager, or `aws ssm start-session --target <relay_instance_id>`).
+# The SSM agent ships with AL2023; it only needs this role and outbound HTTPS.
+resource "aws_iam_role" "relay" {
+  name = "${var.name_prefix}-relay-ec2"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "relay_ssm" {
+  role       = aws_iam_role.relay.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "relay" {
+  name = "${var.name_prefix}-relay-ec2"
+  role = aws_iam_role.relay.name
+}
+
 resource "aws_instance" "relay" {
   ami                         = data.aws_ami.al2023.id
   instance_type               = var.instance_type
+  iam_instance_profile        = aws_iam_instance_profile.relay.name
   vpc_security_group_ids      = [aws_security_group.relay.id]
   user_data                   = local.user_data
   user_data_replace_on_change = true
@@ -175,4 +185,18 @@ output "hub_device_url" {
 output "hub_live_url" {
   description = "Web / live.html: ws://.../live?device=all"
   value       = var.hub_enabled ? "ws://${aws_eip.relay.public_ip}:${var.hub_port}/live" : null
+}
+
+output "instance_id" {
+  description = "aws ssm start-session --target <this>  (relay/hub logs: journalctl -u iot-dt-relay -f)"
+  value       = aws_instance.relay.id
+}
+
+output "public_dns" {
+  description = "EIP public DNS name (CloudFront origin for the hub, plan R4)"
+  value       = aws_eip.relay.public_dns
+}
+
+output "hub_port" {
+  value = var.hub_port
 }

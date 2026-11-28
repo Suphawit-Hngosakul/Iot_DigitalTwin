@@ -1,6 +1,7 @@
 variable "region" {
-  type    = string
-  default = "us-east-1"
+  description = "AWS region of the whole stack (own account, plan R6)"
+  type        = string
+  default     = "ap-southeast-2"
 }
 
 variable "name_prefix" {
@@ -21,7 +22,7 @@ variable "device_token_hashes" {
 }
 
 variable "relay_enabled" {
-  description = "EC2 HTTP -> HTTPS relay for the ESP32 (no RAM for TLS). Costs an always-on t3.micro while the lab runs."
+  description = "EC2 HTTP -> HTTPS relay for the ESP32 (no RAM for TLS). Costs an always-on t3.micro (+ Elastic IP) while deployed."
   type        = bool
   default     = true
 }
@@ -32,10 +33,16 @@ variable "hub_enabled" {
   default     = true
 }
 
-variable "relay_ssh_cidrs" {
-  description = "Open port 22 on the relay for logs, e.g. [\"18.206.107.24/29\"] for EC2 Instance Connect in us-east-1. Empty = closed."
-  type        = list(string)
-  default     = []
+variable "budget_limit_usd" {
+  description = "Monthly AWS budget (USD, usage before credits). 0 = no budget. Needs alert_email."
+  type        = number
+  default     = 50
+}
+
+variable "budget_alert_usd" {
+  description = "Email when this month's usage (before credits) passes each amount (plan R7)"
+  type        = list(number)
+  default     = [10, 25, 50]
 }
 
 variable "alert_email" {
@@ -50,9 +57,16 @@ variable "pipeline_schedule_enabled" {
   default     = true
 }
 
+variable "pandas_layer_version" {
+  description = "Version of the public AWSSDKPandas-Python312 layer in var.region (aws-sdk-pandas install docs, 'AWS Lambda Layer'). Check: aws lambda get-layer-version-by-arn --arn <arn>"
+  type        = number
+  default     = 31
+}
+
 variable "pandas_layer_arn" {
-  description = "AWS SDK for pandas Lambda layer for Python 3.12 in us-east-1 (see aws-sdk-pandas install docs, 'AWS Lambda Layer')."
+  description = "Full layer ARN override. Empty = built from var.region + pandas_layer_version."
   type        = string
+  default     = ""
 }
 
 variable "catalog_date_start" {
@@ -62,13 +76,13 @@ variable "catalog_date_start" {
 }
 
 variable "athena_bytes_scanned_cutoff" {
-  description = "Athena cancels a query that scans more than this (bytes, min 10 MB). Protects the lab budget from queries without a partition filter."
+  description = "Athena cancels a query that scans more than this (bytes, min 10 MB). Protects the budget from queries without a partition filter."
   type        = number
   default     = 1073741824 # 1 GiB
 }
 
 variable "api_allowed_origins" {
-  description = "CORS origins allowed to call the API (#18). [\"*\"] until the web (#35) has a domain, then e.g. [\"http://<bucket>.s3-website-us-east-1.amazonaws.com\"]."
+  description = "CORS origins allowed to call the API (#18). [\"*\"] until the web (#35) has a domain, then the CloudFront URL, e.g. [\"https://<id>.cloudfront.net\"]."
   type        = list(string)
   default     = ["*"]
 }
@@ -76,7 +90,7 @@ variable "api_allowed_origins" {
 variable "satellite_enabled" {
   description = "Deploy the GEE layer + test Lambda (#25) + satellite_ingest with its daily schedule (#27). The layer zip is built on apply (see python_cmd / gee_layer_zip)."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "gee_layer_zip" {
@@ -86,7 +100,7 @@ variable "gee_layer_zip" {
 }
 
 variable "python_cmd" {
-  description = "Python with pip used to build gee-layer.zip on apply (python on Windows, python3 on most Linux/macOS)"
+  description = "Python used on apply: builds gee-layer.zip (needs pip) and creates the data bucket (modules/storage/ensure_bucket.py). python on Windows, python3 on most Linux/macOS"
   type        = string
   default     = "python"
 }
@@ -140,7 +154,7 @@ variable "satellite_min_valid_ratio" {
 variable "satellite_pipeline_enabled" {
   description = "Deploy the satellite pipeline (#30-#31, spec 51) and turn on S3 -> EventBridge notifications for the bucket"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "satellite_pipeline_trigger_enabled" {
@@ -152,7 +166,7 @@ variable "satellite_pipeline_trigger_enabled" {
 variable "curated_merge_enabled" {
   description = "Deploy curated-merge (#32, spec 60 §2.1): Athena MERGE into Iceberg cell_period"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "curated_merge_trigger_enabled" {
@@ -170,7 +184,7 @@ variable "curated_merge_daily_schedule" {
 variable "analytics_enabled" {
   description = "Deploy heat analytics S1-S8 (#33, Spec 60 §3-4)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "analytics_trigger_enabled" {
@@ -183,4 +197,10 @@ variable "analytics_weekly_schedule" {
   description = "Weekly Scheduler expression (Asia/Bangkok) for analytics refresh; \"\" = none"
   type        = string
   default     = "cron(0 11 ? * SUN *)"
+}
+
+variable "web_cdn_enabled" {
+  description = "true = web on private S3 + CloudFront (HTTPS). false = public S3 static website over HTTP, live charts via ws:// to the hub (D14 fallback, e.g. while AWS has not verified the account for CloudFront)"
+  type        = bool
+  default     = true
 }

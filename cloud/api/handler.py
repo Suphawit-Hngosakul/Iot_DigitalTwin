@@ -93,8 +93,16 @@ class ApiError(Exception):
 def _s3_client():
     global _s3
     if _s3 is None:
-        # SigV4: presigned URLs of a regional bucket need it
-        _s3 = boto3.client("s3", config=Config(signature_version="s3v4"))
+        # SigV4 + the regional endpoint: presigned URLs on the global s3.amazonaws.com
+        # get a 307 to the region for a bucket younger than ~24 h, and the browser drops
+        # the redirect (no CORS headers on it) -> layer PNGs never load (#34).
+        region = os.environ.get("AWS_REGION")
+        _s3 = boto3.client(
+            "s3",
+            region_name=region,
+            endpoint_url=f"https://s3.{region}.amazonaws.com" if region else None,
+            config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+        )
     return _s3
 
 
@@ -563,16 +571,24 @@ ANALYTICS_METRICS = (
 )
 
 
+def _station_diurnal_sql(period: str, match: str, temp_col: str) -> str:
+    """Hourly mean per device over the period's IoT range (same match rules as cell_period)."""
+    mp = curated.parse_merge_period(period)
+    stationary = sorted({d.device_id for d in schema.load_devices() if d.device_type == "Stationary"})
+    where = curated.iot_predicate(mp, match, stationary)
+    return (
+        f"SELECT device_id, HOUR(minute_local) AS hr, AVG({temp_col}) AS val "
+        f"FROM readings_1min WHERE {where} GROUP BY device_id, HOUR(minute_local)"
+    )
+
+
 def _station_diurnal(period: str, match: str) -> dict:
-    """Aggregate hourly air temperature per IoT station from readings_1min."""
+    """Aggregate hourly air temperature per IoT station from readings_1min of the period."""
     devs = _devices()
     temp_col = next((c for c, _ in schema.READINGS_1MIN if "temp" in c), None)
     by_dev: dict[str, dict[int, float]] = {d_id: {} for d_id in devs}
     if temp_col:
-        sql = (
-            f"SELECT device_id, HOUR(minute_local) AS hr, AVG({temp_col}) AS val "
-            "FROM readings_1min GROUP BY device_id, HOUR(minute_local)"
-        )
+        sql = _station_diurnal_sql(period, match, temp_col)
         try:
             _, rows = run_query(sql)
             for dev_id, hr, val in rows:

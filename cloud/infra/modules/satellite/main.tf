@@ -1,5 +1,5 @@
 # GEE Lambdas (spec 50): connectivity test (#25) + satellite_ingest (#27).
-# Auth: Workload Identity Federation, the Lambda's LabRole credentials are
+# Auth: Workload Identity Federation, the Lambda's own role credentials are
 # exchanged for a Google token, so no service-account key is stored anywhere.
 terraform {
   required_providers {
@@ -116,8 +116,11 @@ resource "terraform_data" "build_layer" {
   count            = local.build_layer ? 1 : 0
   triggers_replace = [local.layer_hash]
 
+  # No shell: Terraform runs [python_cmd, <abs path>] directly, so the path needs
+  # no quoting (cmd.exe on Windows mangled "./../satellite/..." into a bad path).
   provisioner "local-exec" {
-    command = "${var.python_cmd} \"${var.layer_build_script}\""
+    interpreter = [var.python_cmd]
+    command     = abspath(var.layer_build_script)
   }
 }
 

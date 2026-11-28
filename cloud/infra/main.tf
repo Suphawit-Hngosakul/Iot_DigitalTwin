@@ -1,4 +1,4 @@
-# Root module (spec 00 §IaC). Learner Lab: us-east-1, every service uses LabRole.
+# Root module (spec 00 §IaC). Own AWS account: each service has its own IAM role (modules/iam).
 terraform {
   required_version = ">= 1.6"
   required_providers {
@@ -14,15 +14,12 @@ provider "aws" {
   }
 }
 
-# Learner Lab cannot create IAM roles -> use the existing LabRole.
-data "aws_iam_role" "lab" {
-  name = "LabRole"
-}
 
 module "storage" {
   source      = "./modules/storage"
   bucket_name = var.bucket_name
   region      = var.region
+  python_cmd  = var.python_cmd
   # S3 -> EventBridge for the satellite pipeline trigger (spec 51 §2)
   eventbridge_enabled = var.satellite_pipeline_enabled
   # web reads layer PNGs via presigned GET (#34) -> same origins as the API
@@ -32,7 +29,7 @@ module "storage" {
 module "ingest" {
   source              = "./modules/ingest"
   name_prefix         = var.name_prefix
-  role_arn            = data.aws_iam_role.lab.arn
+  role_arn            = module.iam.lambda_role_arns["ingest"]
   bucket_name         = module.storage.bucket_name
   device_token_hashes = var.device_token_hashes
   source_dir          = "${path.root}/../ingest"
@@ -47,7 +44,6 @@ module "relay" {
   name_prefix         = var.name_prefix
   upstream_url        = module.ingest.ingest_url
   source_dir          = "${path.root}/../relay"
-  ssh_cidrs           = var.relay_ssh_cidrs
   hub_enabled         = var.hub_enabled
   hub_source_dir      = "${path.root}/../realtime-hub"
   device_token_hashes = var.device_token_hashes
@@ -57,14 +53,16 @@ module "relay" {
 module "pipeline" {
   source            = "./modules/pipeline"
   name_prefix       = var.name_prefix
-  role_arn          = data.aws_iam_role.lab.arn
+  role_arn          = module.iam.lambda_role_arns["pipeline"]
+  sfn_role_arn      = module.iam.sfn_role_arn
+  trigger_role_arn  = module.iam.trigger_role_arn
   bucket_name       = module.storage.bucket_name
   functions_dir     = "${path.root}/../pipeline/functions"
   common_dir        = "${path.root}/../pipeline/common"
   statemachine_file = "${path.root}/../pipeline/statemachine/pipeline.asl.json"
   alert_email       = var.alert_email
   schedule_enabled  = var.pipeline_schedule_enabled
-  pandas_layer_arn  = var.pandas_layer_arn
+  pandas_layer_arn  = local.pandas_layer_arn
 }
 
 # Glue Data Catalog + Athena (spec 40 §2, #17). Partition projection -> no crawler.
@@ -76,11 +74,22 @@ module "catalog" {
   bytes_scanned_cutoff = var.athena_bytes_scanned_cutoff
 }
 
+# IAM roles per service (plan R1): replaces the Learner Lab LabRole.
+data "aws_caller_identity" "current" {}
+
+module "iam" {
+  source           = "./modules/iam"
+  name_prefix      = var.name_prefix
+  bucket_name      = module.storage.bucket_name
+  athena_database  = module.catalog.database_name
+  athena_workgroup = module.catalog.workgroup_name
+}
+
 # API for the web (spec 40 §3, #18). Reads Athena + publish markers, own HTTP API.
 module "api" {
   source           = "./modules/api"
   name_prefix      = var.name_prefix
-  role_arn         = data.aws_iam_role.lab.arn
+  role_arn         = module.iam.lambda_role_arns["api"]
   bucket_name      = module.storage.bucket_name
   source_dir       = "${path.root}/../api"
   common_dir       = "${path.root}/../pipeline/common"
@@ -97,7 +106,7 @@ module "satellite" {
   count        = var.satellite_enabled ? 1 : 0
   source       = "./modules/satellite"
   name_prefix  = var.name_prefix
-  role_arn     = data.aws_iam_role.lab.arn
+  role_arn     = module.iam.lambda_role_arns["satellite"]
   handler_file = "${path.root}/../satellite/test_lambda/handler.py"
   layer_zip    = var.gee_layer_zip != "" ? var.gee_layer_zip : "${path.root}/../satellite/layer/build/gee-layer.zip"
   # Build the zip on apply only when no prebuilt zip is given.
@@ -122,14 +131,16 @@ module "satellite_pipeline" {
   count             = var.satellite_pipeline_enabled ? 1 : 0
   source            = "./modules/satellite_pipeline"
   name_prefix       = var.name_prefix
-  role_arn          = data.aws_iam_role.lab.arn
+  role_arn          = module.iam.lambda_role_arns["satellite_pipeline"]
+  sfn_role_arn      = module.iam.sfn_role_arn
+  trigger_role_arn  = module.iam.trigger_role_arn
   bucket_name       = module.storage.bucket_name
   functions_dir     = "${path.root}/../satellite/pipeline/functions"
   common_dir        = "${path.root}/../pipeline/common"
   contracts_dir     = "${path.root}/../pipeline/contracts"
   statemachine_file = "${path.root}/../satellite/pipeline/statemachine/satellite-pipeline.asl.json"
   alert_topic_arn   = module.pipeline.alert_topic_arn
-  pandas_layer_arn  = var.pandas_layer_arn
+  pandas_layer_arn  = local.pandas_layer_arn
   trigger_enabled   = var.satellite_pipeline_trigger_enabled
 }
 
@@ -141,7 +152,9 @@ module "curated_merge" {
   source            = "./modules/curated_merge"
   name_prefix       = var.name_prefix
   bucket_name       = module.storage.bucket_name
-  role_arn          = data.aws_iam_role.lab.arn
+  role_arn          = module.iam.lambda_role_arns["curated_merge"]
+  sfn_role_arn      = module.iam.sfn_role_arn
+  trigger_role_arn  = module.iam.trigger_role_arn
   functions_dir     = "${path.root}/../analytics/curated_merge/functions"
   common_dir        = "${path.root}/../pipeline/common"
   statemachine_file = "${path.root}/../analytics/curated_merge/statemachine/curated-merge.asl.json"
@@ -158,7 +171,9 @@ module "analytics" {
   count             = var.analytics_enabled ? 1 : 0
   source            = "./modules/analytics"
   name_prefix       = var.name_prefix
-  role_arn          = data.aws_iam_role.lab.arn
+  role_arn          = module.iam.lambda_role_arns["analytics"]
+  sfn_role_arn      = module.iam.sfn_role_arn
+  trigger_role_arn  = module.iam.trigger_role_arn
   bucket_name       = module.storage.bucket_name
   functions_dir     = "${path.root}/../analytics/functions"
   stats_dir         = "${path.root}/../analytics/stats"
@@ -167,35 +182,27 @@ module "analytics" {
   alert_topic_arn   = module.pipeline.alert_topic_arn
   athena_database   = module.catalog.database_name
   athena_workgroup  = module.catalog.workgroup_name
-  pandas_layer_arn  = var.pandas_layer_arn
+  pandas_layer_arn  = local.pandas_layer_arn
   trigger_enabled   = var.analytics_trigger_enabled
   weekly_schedule   = var.analytics_weekly_schedule
 }
 
-# Auto-sync API & WebSocket endpoints to the web S3 bucket's runtime config.json (#35)
-locals {
-  web_hub_live_url = join("", compact([one(module.relay[*].hub_live_url)]))
+# Web: private S3 + CloudFront (HTTPS, no domain) + config.json (plan R4, #35).
+# /live* on CloudFront goes to the hub, so the page uses wss:// (no mixed content).
+# Build first: cd web && npm run build
+module "web" {
+  source            = "./modules/web"
+  name_prefix       = var.name_prefix
+  dist_dir          = "${path.root}/../../web/dist"
+  api_url           = module.api.api_url
+  hub_origin_domain = var.relay_enabled && var.hub_enabled ? module.relay[0].public_dns : ""
+  hub_port          = var.relay_enabled ? module.relay[0].hub_port : 8081
+  cdn_enabled       = var.web_cdn_enabled
 }
 
-resource "terraform_data" "sync_web_config" {
-  triggers_replace = [
-    module.api.api_url,
-    local.web_hub_live_url,
-  ]
-
-  provisioner "local-exec" {
-    command = <<-EOT
-      ACCT=$(aws sts get-caller-identity --query Account --output text 2>/dev/null || true)
-      BUCKET="iot-twin-web-$ACCT"
-      if [ -n "$ACCT" ] && aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
-        printf '{"api_url":"%s","hub_live_url":"%s","deploy_id":"%s"}\n' \
-          "${module.api.api_url}" \
-          "${local.web_hub_live_url}" \
-          "$(date -u +%Y%m%dT%H%M%SZ)" > /tmp/config.json
-        aws s3 cp /tmp/config.json "s3://$BUCKET/config.json" \
-          --cache-control "no-store, no-cache, must-revalidate" \
-          --content-type "application/json"
-      fi
-    EOT
-  }
+# Public AWS SDK for pandas layer (pyarrow) of the deploy region (plan R6).
+locals {
+  pandas_layer_arn = var.pandas_layer_arn != "" ? var.pandas_layer_arn : (
+    "arn:aws:lambda:${var.region}:336392948345:layer:AWSSDKPandas-Python312:${var.pandas_layer_version}"
+  )
 }
