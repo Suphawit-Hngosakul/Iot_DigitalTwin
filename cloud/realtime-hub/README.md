@@ -20,7 +20,7 @@ ESP32 ── http://<eip>:8080/ingest ──► relay.py ── HTTPS ──► 
 | `fake_device.py` | ตัวส่งจำลองแทนบอร์ด |
 | `tests/` | pytest (เปิด server จริงบน port ว่าง) |
 
-สร้าง EC2 ด้วย module `relay` ใน `cloud/infra` (`hub_enabled = true` เป็นค่าเริ่ม) — user data ติดตั้ง venv + `websockets` ให้เอง
+สร้าง EC2 ด้วย module `relay` ใน `cloud/infra` (`hub_enabled = true` เป็นค่าเริ่ม) deploy พร้อมทั้งระบบ ([`docs/deploy.md`](../../docs/deploy.md)) user data ติดตั้ง venv + `websockets` ให้เอง
 
 ## ทดสอบ
 
@@ -39,4 +39,7 @@ python fake_device.py ws://<eip>:8081/device <token ของ IOTW-A001>
 sudo journalctl -u iot-dt-hub -f      # เข้า EC2 ผ่าน SSM: aws ssm start-session --target <relay_instance_id>
 ```
 
-**เว็บ HTTPS ทีหลัง (#44):** หน้า HTTPS ต่อ `ws://` ไม่ได้ (mixed content) → ใส่ Caddy + โดเมน (DuckDNS) หน้า `/live` เป็น `wss://` ส่วนบอร์ดยังใช้ `ws://` ที่ 8081
+**เว็บกับ `ws://`:** หน้า HTTPS ต่อ `ws://` ไม่ได้ (mixed content)
+- เว็บเป็น S3 website แบบ HTTP (`web_cdn_enabled = false`, ตอนนี้): เว็บต่อ `ws://<eip>:8081/live` ตรง
+- เว็บผ่าน CloudFront (HTTPS): CloudFront ส่งต่อ `wss://<cloudfront>/live` → `ws://<relay>:8081/live` ให้ (module `web`) URL ที่เว็บใช้จริงดู `terraform output web_hub_live_url`
+- บอร์ดใช้ `ws://<eip>:8081/device` เสมอ

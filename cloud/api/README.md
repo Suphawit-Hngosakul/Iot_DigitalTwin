@@ -13,8 +13,11 @@ Lambda `iot-dt-api` (Python 3.12, role `iot-dt-api-lambda`, stdlib + boto3 ไ�
 | GET | `/layers` | `period` (ไม่ใส่ = composite ฤดูล่าสุด) | marker `curated/_success/satellite/` + `curated/satellite/layers/<period>/` (ไม่ใช้ Athena) |
 | GET | `/grid` | `period`, `vars`, `match=window\|all` (default all) | `cell_period` (Iceberg, #32) → GeoJSON กริด 90 m |
 | GET | `/grid/{cell_id}` | `period` | `cell_period` ทั้ง `window` และ `all` ของเซลล์เดียว (popup) |
+| GET | `/analytics/{metric}` | `period`, `match=window\|all` (default all) | `curated/analytics/<metric>/period=<p>/match=<m>.json` ที่ analytics (#33) เขียน |
 
-`/analytics/{name}` รอ #33 (ใช้ Lambda ตัวเดียวกัน เพิ่ม route ทีหลัง)
+`metric` ที่รับ: `summary`, `correlation`, `regression`, `importance`, `groups`, `hotspot`, `spatial_autocorr`, `cell_attribution`, `station_diurnal` (ตัวสุดท้ายถ้ายังไม่มีไฟล์ จะคำนวณค่าเฉลี่ยรายชั่วโมงของ station จาก Athena ให้) ชื่ออื่น → 404, ไม่มีผลของ period นั้น → 404
+
+`openapi.yaml` ยังไม่มี `/analytics/{metric}`
 
 ### satellite (#34)
 
@@ -31,7 +34,7 @@ Lambda `iot-dt-api` (Python 3.12, role `iot-dt-api-lambda`, stdlib + boto3 ไ�
 - รอ Athena ไม่เกิน 25 วินาที (`ATHENA_TIMEOUT_S`) เกิน → ยกเลิก query แล้วตอบ 504; query ล้ม → 502
 - ผลของ request เดียวกันเก็บในหน่วยความจำ Lambda 60 วินาที (`CACHE_TTL_S`) ไม่ cache error
 - `/readings` ตอบเป็นตาราง `columns` + `rows` (array ของแถว) แทน object ต่อแถว เพราะ 1s × 6 ชม. ≈ 21,600 แถว ถ้าเป็น object จะเกินเพดาน response 6 MB ของ Lambda
-- CORS ตั้งที่ API Gateway (`api_allowed_origins` ใน Terraform, default `["*"]` จนกว่าเว็บ #35 จะมีโดเมน)
+- CORS ตั้งที่ API Gateway (`api_allowed_origins` ใน Terraform, default `["*"]`)
 - ข้อมูลอาคารออกได้แค่ค่าต่อเซลล์ 90 m ห้ามมี endpoint ที่คืนอาคารรายหลังหรือเส้นขอบเขตเขต (D17)
 
 ## ค่าตั้งค่า (env ของ Lambda, Terraform ใส่ให้)
@@ -40,8 +43,7 @@ Lambda `iot-dt-api` (Python 3.12, role `iot-dt-api-lambda`, stdlib + boto3 ไ�
 
 ## ทดสอบ
 
-หน้าทดสอบบนเบราว์เซอร์ (มีแผนที่ + โหมดข้อมูลตัวอย่าง): เปิด `tester/index.html` ดูวิธีใช้ที่ `tester/README.md`
-
+หน้าทดสอบบนเบราว์เซอร์ (มีแผนที่ + โหมดข้อมูลตัวอย่าง): เปิด `tester/index.html` ดูวิธีใช้ที่ [`tester/README.md`](tester/README.md)
 
 ```bash
 cd cloud/api
@@ -51,7 +53,7 @@ python -m pytest -q
 
 Athena ในเทสต์เป็นตัวปลอม (`FakeAthena`), S3 ใช้ moto
 
-หลัง `terraform apply` (CloudShell):
+หลัง deploy (รันใน bash, Git Bash หรือ CloudShell):
 
 ```bash
 API=$(terraform -chdir=cloud/infra output -raw api_url)

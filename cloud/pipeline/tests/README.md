@@ -9,6 +9,22 @@ python -m pytest -q
 
 ไม่ต้องต่อ AWS: test ของ Lambda ใช้ moto จำลอง S3 (test ของกริดใช้ `pyproj`: `pip install pyproj`) `conftest.py` เพิ่ม `cloud/pipeline` เข้า `sys.path` จึง `from common import schema` ได้
 
+## ไฟล์เทสต์
+
+| ไฟล์ | ตรวจอะไร | จำนวน |
+|---|---|---|
+| `test_schema.py` | header CSV, แถว, `clean_row`, batch_id, S3 key, ตาราง Parquet, `devices.csv` | 30 |
+| `test_grid.py` | กริด 90 m (`common/grid.py`) | 11 |
+| `test_satellite_schema.py` | schema ดาวเทียม (`common/satellite_schema.py`) | 9 |
+| `test_contract.py` | data contract YAML (spec 32): ระดับ BLOCK / STANDARDIZE / WARN | 13 |
+| `test_catalog_schema.py` | ตาราง Glue ใน `modules/catalog` ตรงกับ `schema.py` | 7 |
+| `test_plan_batches.py` | PlanBatches (D21) | 15 |
+| `test_check_batch.py` | CheckBatch | 16 |
+| `test_pipeline_steps.py` | Validate / Transform / Verify / Quarantine (ต้องมี pyarrow) | 28 |
+| `test_statemachine.py` | ASL ของ state machine | 2 |
+
+รายละเอียดทีละเทสต์ของบางไฟล์อยู่ด้านล่าง (จำนวนในตารางนับ ณ 2026-11-28)
+
 ## Fixture
 
 | ไฟล์ | มีอะไร |
@@ -16,7 +32,7 @@ python -m pytest -q
 | `fixtures/good.csv` | 4 แถวจาก IOTW-A001: แถว 1–2 ปกติ, แถว 3 ไมค์/DHT/GPS เสีย (`SPL_ERR;DHT_ERR;GPS_MISSING` ค่าว่าง), แถว 4 HDOP 6.5 (`GPS_POOR`) |
 | `fixtures/no_rtc.csv` | 2 แถวจาก IOTW-A002 ที่เวลาเชื่อไม่ได้: DateTime เป็นเลข `12345` และ `2000-01-01 00:00:05` + `Time_Valid=0` |
 
-## test_schema.py (37 ข้อ)
+## test_schema.py
 
 ### Header CSV — `check_header`
 
@@ -103,10 +119,6 @@ python -m pytest -q
 | `test_clean_nulls_low_coverage` | พิกเซลใช้ได้ < 50% ของเซลล์ → ค่าดาวเทียมเป็น null |
 | `test_tables_do_not_repeat_partition_keys` / `test_arrow_schema` | ตารางไม่ซ้ำคอลัมน์ partition และสร้าง pyarrow schema ได้ |
 | `test_s3_keys` | path ของ raw/trusted/curated ถูกรูป และชื่อผิด → error |
-
-## ยังไม่มี (ต้องทำก่อนปิด #2)
-
-- fixture จาก CSV จริงของเครื่อง 1 ไฟล์ (~20 แถว)
 
 ## test_plan_batches.py (#11/#12, D21)
 

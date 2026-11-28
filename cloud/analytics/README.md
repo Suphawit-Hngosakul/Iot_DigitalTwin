@@ -14,7 +14,7 @@
   - **S7 (`spatial_autocorr`)**: Global Moran's I ของ `lst_mean` และ `s3_residual` (แจ้งเตือนหากค่าคลาดเคลื่อนยังกระจุกตัวเชิงพื้นที่)
   - **S8 (`groups`)**: เปรียบเทียบ 3 กลุ่ม (`green` / `medium` / `dense`) และทดสอบ Kruskal-Wallis
   - **`cell_attribution`**: ผลวิเคราะห์ระดับเซลล์ 90×90 ม. สำหรับคลิกดูสาเหตุความร้อนรายช่องบนแผนที่
-- `functions/` & `statemachine/analytics.asl.json`: Step Functions `iot-dt-analytics` ทำงานอัตโนมัติเมื่อ `curated/_success/merge/<period>.json` ถูกสร้าง และรายสัปดาห์ (อาทิตย์ 11:00 น., `mode=force` คำนวณใหม่ทุก period) เปิดด้วย `analytics_enabled = true`
+- `functions/` & `statemachine/analytics.asl.json`: Step Functions `iot-dt-analytics` ทำงานอัตโนมัติเมื่อ `curated/_success/merge/<period>.json` ถูกสร้าง และรายสัปดาห์ (อาทิตย์ 11:00 น. เวลาไทย, `mode=force` คำนวณใหม่ทุก period) เปิดเป็นค่าเริ่มต้น (`analytics_enabled = true`)
   - PlanAnalytics → Map ทีละ period: RunAnalytics → `Published` หรือ `NoData` (ไม่มีแถว `in_cover` → ไม่เขียน marker)
   - Catch ใน Map → NotifyIterationFailure (SNS) → IterationFailed (Pass, `outcome.status = FAILED`) ล้มเฉพาะ period นั้น period อื่นรันต่อ แล้ว CheckIterations → SomePeriodsFailed (Fail) ถ้ามี period ไหนล้ม (Map แบบ inline ไม่รองรับ `ToleratedFailurePercentage`)
   - รันใหม่ลบผลเดิมของ period นั้นทั้งชุดก่อนเขียน (idempotent)
@@ -29,3 +29,14 @@ curated/analytics/<table>/period=<p>/part.parquet               # table: summary
 curated/_success/analytics/<p>.json                             # marker เขียนเป็นไฟล์สุดท้าย
 ```
 - `notebooks/verify_heat_analytics.ipynb`: สมุดบันทึกยืนยันความถูกต้องของสูตรและสร้างกราฟวินิจฉัย
+
+## รันมือ
+
+ครั้งแรกหลัง deploy ใช้ `python cloud/infra/post_apply.py merge` (curated-merge แล้ว analytics) หรือสั่งเฉพาะ analytics (bash):
+
+```bash
+SM=$(terraform -chdir=cloud/infra output -raw analytics_state_machine_arn)
+aws stepfunctions start-execution --state-machine-arn "$SM" --input '{}'
+```
+
+ผลดูผ่าน API: `GET /analytics/<report>?period=<p>&match=window|all` (ดู [`cloud/api/README.md`](../api/README.md))

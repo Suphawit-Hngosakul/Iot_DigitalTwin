@@ -1,6 +1,8 @@
 # web/
 
-Vite + TypeScript + MapLibre GL JS + ECharts — build เป็นไฟล์ static แล้ว deploy ขึ้น S3 + CloudFront (spec 70, D14)
+Vite + TypeScript + MapLibre GL JS + ECharts — build เป็นไฟล์ static แล้ว deploy ขึ้น S3 (spec 70, D14) เปิดผ่าน CloudFront (HTTPS) หรือ S3 static website (HTTP) ตาม `web_cdn_enabled` ตอนนี้ใช้ S3 website แบบ HTTP รอ AWS ยืนยันบัญชีสำหรับ CloudFront
+
+deploy ไม่ต้องสั่งเอง: `python cloud/infra/deploy.py` build (`npm ci` + `npm run build`) แล้วอัป `web/dist` ให้ ดู [`docs/deploy.md`](../docs/deploy.md)
 
 - แท็บแผนที่: layer LST, NDVI, NDBI, ความหนาแน่นสิ่งปลูกสร้าง, อาคาร 3D, กริด 90 m, hot spot, เส้นทาง IoT, ตำแหน่งปัจจุบัน, หมุด station
 - แท็บสถิติ: สรุปปัจจัยที่ทำให้เกิดความร้อน (ผลจาก cloud/analytics) + หน้าเทียบงานวิจัย UHI
@@ -26,11 +28,13 @@ npm run format       # Prettier จัดรูปแบบทุกไฟล์
 }
 ```
 
-- อ่านครั้งเดียวตอนเปิดหน้าใน `src/config.ts` จึงเปลี่ยน URL ได้โดยไม่ต้อง build ใหม่ (`make-config.sh` / `cloud/infra/deploy.py` สร้างให้)
+- อ่านครั้งเดียวตอนเปิดหน้าใน `src/config.ts` จึงเปลี่ยน URL ได้โดยไม่ต้อง build ใหม่
+- บน AWS: Terraform (module `web`) เขียน `config.json` เองทุกครั้งที่ deploy ไม่ใช้ไฟล์ใน `dist/`
+- ในเครื่อง: ให้ `npm run dev` ต่อ API จริงด้วย `cd cloud/infra && bash ../../web/make-config.sh` (Git Bash) ได้ `web/public/config.json` จาก `terraform output` หรือแก้ไฟล์นั้นเองตามตัวอย่างด้านบน
 - `api_url` ว่าง → ไม่มีข้อมูลให้แสดง (ใช้ตอนพัฒนาในเครื่องเท่านั้น)
 - `hub_live_url` ว่าง → แท็บ Realtime ถาม `/latest` ทุก 2 วินาทีแทน WebSocket
 
-อาคาร 3D อ่านจาก `public/data/buildings.geojson` (แปลงจาก `building.shp` ด้วย `scripts/convert_buildings.py`, D26) — ไฟล์นี้ไม่ commit
+อาคาร 3D อ่านจาก `public/data/buildings.geojson` (แปลงจาก `building.shp` ด้วย `scripts/convert_buildings.py`, D26) ไฟล์นี้ไม่ commit ต้องวางเองก่อน build ไม่มีไฟล์ = แผนที่ใช้อาคารตัวอย่าง
 
 ## โครงโค้ด
 
@@ -68,4 +72,4 @@ src/
 - build ออกที่ `web/dist` และ `base: "./"`
 - `config.json` อ่านตอน runtime ด้วย `fetch("./config.json")`
 - `buildings.geojson` อยู่ที่ `public/data/` → `dist/data/`
-- ไฟล์ใน `dist/assets/` มี hash ในชื่อ (CloudFront cache แบบ immutable) — ไลบรารีแยกเป็น chunk `maplibre-*.js`, `echarts-*.js`
+- ไฟล์ใน `dist/assets/` มี hash ในชื่อ (cache แบบ immutable) — ไลบรารีแยกเป็น chunk `maplibre-*.js`, `echarts-*.js`

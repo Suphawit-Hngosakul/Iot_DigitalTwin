@@ -52,9 +52,12 @@ batch = 1 เครื่อง × 1 ชั่วโมงเวลาไทย,
 | readings_1s | `trusted/iot_readings_1s/device_id=<id>/date=<YYYY-MM-DD>/<batch_id>.parquet` |
 | quality | `trusted/iot_quality/device_id=<id>/date=<YYYY-MM-DD>/<batch_id>.parquet` |
 | readings_1min | `curated/readings_1min/device_id=<id>/date=<YYYY-MM-DD>/<batch_id>.parquet` |
-| report | `validation/<batch_id>/report.json` |
-| กักกัน | `quarantine/<batch_id>/` |
-| manifest | `curated/_success/iot/<batch_id>.json` |
+| report | `validation/iot/<batch_id>/report.json` |
+| กักกันทั้ง batch | `quarantine/batch/iot/<batch_id>/` |
+| แถวเสีย | `quarantine/rows/iot/<batch_id>/rows.csv` |
+| แถวซ้ำ | `quarantine/duplicate/iot/<batch_id>/rows.csv` |
+| manifest (publish แล้ว) | `curated/_success/iot/<batch_id>.json` |
+| ชั่วโมงที่รอ pipeline | `raw/_pending/iot/<batch_id>` (ingest เขียน, pipeline ลบ) |
 
 `chunk_id` = `<session>-<first_record>-<last_record>`
 
