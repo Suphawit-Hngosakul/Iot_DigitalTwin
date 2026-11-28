@@ -4,6 +4,7 @@ import { CFG } from "../config";
 import type { DeviceInfo } from "../types";
 import { fmtNum } from "../utils/format";
 import { byId, esc, maybeById } from "../utils/html";
+import { emitLiveReading, validFix } from "./live-bus";
 import { renderLiveCharts, type LiveCharts, type LiveSample } from "./live-charts";
 
 const MAX_POINTS = 60;
@@ -147,7 +148,7 @@ export class IotLiveController {
 
   /** ข้อความจาก hub (spec 01 §3): ใช้เฉพาะ t="reading" ของเครื่องที่เลือก; status / audio / binary ข้ามไป */
   private onHubMessage(data: unknown) {
-    if (this.paused || typeof data !== "string") return;
+    if (typeof data !== "string") return;
     let msg: Record<string, unknown>;
     try {
       msg = JSON.parse(data);
@@ -155,6 +156,18 @@ export class IotLiveController {
       return;
     }
     if (msg.t != null && msg.t !== "reading") return;
+    const fix = validFix(msg);
+    if (msg.device_id) {
+      emitLiveReading({
+        deviceId: String(msg.device_id),
+        lat: fix ? fix[0] : null,
+        lon: fix ? fix[1] : null,
+        ts: String(msg.ts || ""),
+        raw: msg,
+        receivedAt: Date.now(),
+      });
+    }
+    if (this.paused) return;
     if (msg.device_id && msg.device_id !== this.deviceId) return;
     this.pushSample({
       ts: nowHms(),
@@ -163,8 +176,8 @@ export class IotLiveController {
       spl: num(msg.db_spl, msg.db_spl_mean),
       dba: num(msg.dba, msg.dba_mean),
       lux: num(msg.lux, msg.lux_mean),
-      lat: (msg.lat as number) ?? null,
-      lon: (msg.lon as number) ?? null,
+      lat: fix ? fix[0] : null,
+      lon: fix ? fix[1] : null,
       cellId: (msg.cell_id as string) ?? null,
     });
   }
@@ -231,7 +244,9 @@ export class IotLiveController {
     const noise = s.spl >= 75 ? "ดังมาก (จราจรหนาแน่น)" : s.spl >= 65 ? "ปานกลาง" : "เงียบสงบ";
     set("lv-dba", `dBA: ${fmtNum(s.dba, 1)} · ${noise}`);
 
-    const coord = s.lat != null && s.lon != null ? `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}` : "สถานีคงที่";
+    const dev = this.devices.find((d) => d.device_id === this.deviceId);
+    const stationary = String(dev?.device_type || "").toLowerCase() === "stationary";
+    const coord = s.lat != null && s.lon != null ? `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}` : stationary ? "สถานีคงที่" : "ไม่พบ GPS";
     set("lv-gps", `พิกัด: ${coord} · บล็อก: ${s.cellId || "—"}`);
   }
 
