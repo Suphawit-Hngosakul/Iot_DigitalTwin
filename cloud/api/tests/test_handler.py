@@ -293,12 +293,12 @@ def test_quality_per_hour_filters_hours_and_computes_loss(athena):
     athena.columns = [("batch_id", "varchar"), ("expected_rows", "bigint"),
                       ("received_rows", "bigint"), ("missing_rows", "bigint"),
                       ("duplicate_rows", "bigint"), ("invalid_rows", "bigint"),
-                      ("sessions", "bigint")]
+                      ("sessions", "bigint"), ("covered_minutes", "bigint")]
     athena.rows = [
-        ["IOTW-A001__2026-11-16__07", "3600", "3600", "0", "0", "0", "1"],   # before from
-        ["IOTW-A001__2026-11-16__08", "3600", "3240", "360", "5", "7", "2"],
-        ["IOTW-A001__2026-11-16__09", "0", "0", "0", "0", "0", "1"],
-        ["IOTW-A001__2026-11-16__10", "3600", "3600", "0", "0", "0", "1"],   # to is exclusive
+        ["IOTW-A001__2026-11-16__07", "3600", "3600", "0", "0", "0", "1", "60"],   # before from
+        ["IOTW-A001__2026-11-16__08", "3600", "3240", "360", "5", "7", "2", "54"],
+        ["IOTW-A001__2026-11-16__09", "0", "0", "0", "0", "0", "1", "0"],
+        ["IOTW-A001__2026-11-16__10", "3600", "3600", "0", "0", "0", "1", "60"],   # to is exclusive
     ]
     code, body = call("/quality", device="IOTW-A001",
                       **{"from": "2026-11-16T08:30", "to": "2026-11-16T10:00"})
@@ -309,6 +309,50 @@ def test_quality_per_hour_filters_hours_and_computes_loss(athena):
     assert hours[0]["loss_rate"] == pytest.approx(0.1)
     assert hours[0]["dropped_rows"] == 12
     assert hours[1]["loss_rate"] == 0.0
+    assert hours[0]["covered_minutes"] == 54 and hours[0]["coverage"] == pytest.approx(0.9)
+    assert hours[1]["coverage"] == 0.0
+
+
+def test_quality_coverage_ignores_loss(athena):
+    """Device started at :21 and sent every row: loss 0 but only 39 of 60 minutes."""
+    athena.columns = [("batch_id", "varchar"), ("expected_rows", "bigint"),
+                      ("received_rows", "bigint"), ("missing_rows", "bigint"),
+                      ("duplicate_rows", "bigint"), ("invalid_rows", "bigint"),
+                      ("sessions", "bigint"), ("covered_minutes", "bigint")]
+    athena.rows = [["IOTW-A001__2026-11-29__01", "2340", "2340", "0", "0", "0", "1", "39"]]
+    code, body = call("/quality", device="IOTW-A001",
+                      **{"from": "2026-11-29T00:00", "to": "2026-11-30T00:00"})
+    assert code == 200
+    sql = athena.sql
+    assert "FROM readings_1min WHERE device_id = 'IOTW-A001' AND date IN ('2026-11-29')" in sql
+    assert "LEFT JOIN" in sql
+    h = body["hours"][0]
+    assert h["loss_rate"] == 0.0
+    assert h["covered_minutes"] == 39 and h["coverage"] == pytest.approx(0.65)
+
+
+def test_days_lists_month_with_data(athena):
+    athena.columns = [("date", "varchar"), ("minutes", "bigint"), ("hours", "bigint")]
+    athena.rows = [["2026-11-20", "512", "6"], ["2026-11-29", "879", "15"]]
+    code, body = call("/days", device="IOTW-A001", month="2026-11")
+    assert code == 200, body
+    sql = athena.sql
+    assert "FROM readings_1min WHERE device_id = 'IOTW-A001'" in sql
+    assert "'2026-11-01'" in sql and "'2026-11-30'" in sql and "'2026-12-01'" not in sql
+    assert body["month"] == "2026-11"
+    assert body["days"] == [{"date": "2026-11-20", "minutes": 512, "hours": 6},
+                            {"date": "2026-11-29", "minutes": 879, "hours": 15}]
+
+
+def test_days_december_and_bad_month(athena):
+    code, _ = call("/days", device="IOTW-A001", month="2026-12")
+    assert code == 200
+    assert "'2026-12-31'" in athena.sql and "'2027-01-01'" not in athena.sql
+    for bad in ("", "2026-13", "2026-1", "2026-11'; DROP"):
+        code, _ = call("/days", device="IOTW-A001", month=bad)
+        assert code == 400, bad
+    code, _ = call("/days", device="NOPE", month="2026-11")
+    assert code == 404
 
 
 def test_quality_range_limit(athena):

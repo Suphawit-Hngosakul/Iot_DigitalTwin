@@ -113,8 +113,11 @@ paths:
 
   /quality:
     get:
-      summary: คุณภาพข้อมูลรายชั่วโมง (loss_rate, แถวเสีย)
-      description: รวมทุก session ในชั่วโมงเดียวกัน ช่วงไม่เกิน 31 วัน ได้เฉพาะชั่วโมงที่ publish แล้ว
+      summary: คุณภาพข้อมูลรายชั่วโมง (coverage, loss_rate, แถวเสีย)
+      description: |
+        รวมทุก session ในชั่วโมงเดียวกัน ช่วงไม่เกิน 31 วัน ได้เฉพาะชั่วโมงที่ publish แล้ว
+        `coverage` = นาทีที่มีข้อมูลใน readings_1min / 60 (ความครอบคลุมเวลา) ส่วน `loss_rate` นับเฉพาะ
+        Record_ID ที่ขาดระหว่างแถวแรกถึงแถวสุดท้ายของ session (แถวหายระหว่างส่ง)
       operationId: getQuality
       parameters:
         - $ref: "#/components/parameters/device"
@@ -135,6 +138,42 @@ paths:
                   hours:
                     type: array
                     items: { $ref: "#/components/schemas/QualityHour" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/Upstream" }
+        "504": { $ref: "#/components/responses/Timeout" }
+
+  /days:
+    get:
+      summary: วันที่มีข้อมูลในเดือนที่เลือก (ใช้กับปฏิทินเลือกวันบนเว็บ)
+      description: นับจาก readings_1min ต่อวัน วันที่ไม่มีข้อมูลจะไม่อยู่ในรายการ
+      operationId: getDays
+      parameters:
+        - $ref: "#/components/parameters/device"
+        - name: month
+          in: query
+          required: true
+          description: เดือนแบบ `YYYY-MM` (เวลาไทย)
+          schema: { type: string, example: "2026-11" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device, month, days]
+                properties:
+                  device: { type: string }
+                  month: { type: string, example: "2026-11" }
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date, example: "2026-11-29" }
+                        minutes: { type: integer, description: จำนวนนาทีที่มีข้อมูล (สูงสุด 1440) }
+                        hours: { type: integer, description: จำนวนชั่วโมงที่มีข้อมูล (สูงสุด 24) }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "502": { $ref: "#/components/responses/Upstream" }
@@ -321,7 +360,9 @@ components:
         duplicate_rows: { type: integer }
         invalid_rows: { type: integer }
         dropped_rows: { type: integer, description: duplicate_rows + invalid_rows }
-        loss_rate: { type: number, description: missing_rows / expected_rows (0 ถ้า expected = 0) }
+        loss_rate: { type: number, description: missing_rows / expected_rows (0 ถ้า expected = 0) — แถวหายระหว่างส่ง }
+        covered_minutes: { type: integer, description: จำนวนนาทีในชั่วโมงนี้ที่มีข้อมูลใน readings_1min (0–60) }
+        coverage: { type: number, description: covered_minutes / 60 — ความครอบคลุมเวลาของชั่วโมง (0–1) }
 
     LayerEntry:
       type: object

@@ -44,7 +44,25 @@ export interface QualityHour {
   duplicate_rows: number;
   invalid_rows: number;
   dropped_rows: number;
+  /** แถวหายระหว่างส่ง: Record_ID ที่ขาดระหว่างแถวแรก–สุดท้ายของ session */
   loss_rate: number;
+  /** จำนวนนาทีในชั่วโมงนี้ที่มีข้อมูล (0–60) */
+  covered_minutes: number;
+  /** covered_minutes / 60 */
+  coverage: number;
+}
+
+export interface DayInfo {
+  date: string;
+  /** จำนวนนาทีที่มีข้อมูล (สูงสุด 1440) */
+  minutes: number;
+  hours: number;
+}
+
+export interface DaysResponse {
+  device: string;
+  month: string;
+  days: DayInfo[];
 }
 
 export interface QualityResponse {
