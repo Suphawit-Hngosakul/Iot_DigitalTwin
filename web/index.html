@@ -126,9 +126,13 @@
             <summary><span class="cat-dot sky"></span>4. เส้นทางเดินวัดอากาศจริง (IoT ย้อนหลัง)</summary>
             <div class="layer-body">
               <label class="row"><input type="checkbox" id="track-on" checked /> แสดงเส้นทางเดินบนแผนที่</label>
-              <div class="row2">
-                <select id="track-dev"></select>
-                <input type="date" id="track-date" value="2026-11-21" />
+              <select id="track-dev" class="full-select"></select>
+              <div class="iot-date track-date">
+                <button type="button" id="track-date-prev" class="cal-step" title="วันก่อนหน้าที่มีข้อมูล" aria-label="วันก่อนหน้าที่มีข้อมูล">◀</button>
+                <button type="button" id="track-date-field" class="cal-field" aria-haspopup="dialog">เลือกวันที่</button>
+                <button type="button" id="track-date-next" class="cal-step" title="วันถัดไปที่มีข้อมูล" aria-label="วันถัดไปที่มีข้อมูล">▶</button>
+                <input type="hidden" id="track-date" value="2026-11-21" />
+                <div id="track-cal-pop" class="cal-pop hidden" role="dialog" aria-label="เลือกวันที่มีข้อมูล"></div>
               </div>
               <label class="field-lbl"
                 >ระบายสีเส้นทางตาม

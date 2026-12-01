@@ -39,21 +39,35 @@ const LEVELS: { min: number; bg: string; fg: string }[] = [
 const levelOf = (minutes: number) => LEVELS.find((l) => minutes >= l.min) ?? LEVELS[LEVELS.length - 1];
 
 /**
- * ตัวเลือกวันที่ของแท็บ IoT › ข้อมูลย้อนหลัง: ปฏิทินรายเดือนที่ระบายสีวันที่มีข้อมูล (จาก /days)
+ * ตัวเลือกวันที่แบบปฏิทินรายเดือนที่ระบายสีวันที่มีข้อมูล (จาก /days)
  * วันที่ไม่มีข้อมูลกดไม่ได้ และปุ่ม ◀ ▶ กระโดดไปวันก่อนหน้า/ถัดไปที่มีข้อมูล
- * ค่าที่เลือกเก็บใน input#iot-date (hidden) เหมือนเดิม
+ * ใช้ได้หลายที่ด้วย prefix ของ id: `${prefix}-date` (input hidden เก็บค่า), `${prefix}-date-field`,
+ * `${prefix}-date-prev`, `${prefix}-date-next`, `${prefix}-cal-pop`
+ * — "iot" = แท็บ IoT › ข้อมูลย้อนหลัง, "track" = เส้นทางเดินบนแผนที่
  */
 export class DateCalendar {
   private device = "";
   private viewMonth = "";
   private cache = new Map<string, Promise<DayInfo[]>>();
-  private readonly input = byId<HTMLInputElement>("iot-date");
-  private readonly field = byId<HTMLButtonElement>("iot-date-field");
-  private readonly pop = byId("iot-cal-pop");
-  private readonly prevBtn = byId<HTMLButtonElement>("iot-date-prev");
-  private readonly nextBtn = byId<HTMLButtonElement>("iot-date-next");
+  private readonly input: HTMLInputElement;
+  private readonly field: HTMLButtonElement;
+  private readonly pop: HTMLElement;
+  private readonly prevBtn: HTMLButtonElement;
+  private readonly nextBtn: HTMLButtonElement;
+  /** ทุกปฏิทินบนหน้า — เปิดอันหนึ่งแล้วปิดอันอื่น */
+  private static all: DateCalendar[] = [];
 
-  constructor(private readonly onPick: (day: string) => void) {
+  constructor(
+    private readonly onPick: (day: string) => void,
+    prefix = "iot",
+  ) {
+    this.input = byId<HTMLInputElement>(`${prefix}-date`);
+    this.field = byId<HTMLButtonElement>(`${prefix}-date-field`);
+    this.pop = byId(`${prefix}-cal-pop`);
+    this.prevBtn = byId<HTMLButtonElement>(`${prefix}-date-prev`);
+    this.nextBtn = byId<HTMLButtonElement>(`${prefix}-date-next`);
+    DateCalendar.all.push(this);
+
     this.field.onclick = (e) => {
       e.stopPropagation();
       if (this.pop.classList.contains("hidden")) this.open();
@@ -153,6 +167,7 @@ export class DateCalendar {
   }
 
   private open() {
+    DateCalendar.all.filter((c) => c !== this).forEach((c) => c.close());
     this.viewMonth = (this.input.value || new Date().toISOString()).slice(0, 7);
     this.pop.classList.remove("hidden");
     void this.render();

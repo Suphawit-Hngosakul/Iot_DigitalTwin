@@ -1,6 +1,7 @@
 import maplibregl from "maplibre-gl";
 import { api, errMsg, toMinuteObjects } from "../api";
 import type { ReadingsResponse } from "../types";
+import { DateCalendar } from "../iot/date-calendar";
 import { dayOf, dayRange } from "../utils/format";
 import { byId, errHtml, esc, maybeById } from "../utils/html";
 import { legendHtml } from "../utils/legend";
@@ -10,6 +11,8 @@ import { TRACK_STOPS, interp } from "./stops";
 
 /** เส้นทางเดินวัดของเครื่อง Mobile ในวันที่เลือก (/readings 1min) ระบายสีตามอุณหภูมิหรือเสียง */
 export class TrackLayer {
+  private calendar = new DateCalendar(() => this.load(), "track");
+
   constructor(
     private ctx: MapContext,
     private live: LivePosition,
@@ -18,10 +21,10 @@ export class TrackLayer {
     byId<HTMLSelectElement>("track-color").onchange = () => this.style();
     devSel.onchange = () => {
       const d = ctx.devices.find((x) => x.device_id === devSel.value);
+      // เปลี่ยนเครื่อง → ไปวันล่าสุดที่เครื่องนั้นมีข้อมูล
       if (d?.latest_hour_local) byId<HTMLInputElement>("track-date").value = dayOf(d.latest_hour_local);
       this.load();
     };
-    byId<HTMLInputElement>("track-date").onchange = () => this.load();
     byId<HTMLInputElement>("track-on").onchange = (e) =>
       setVisible(ctx.map, ["track-pts", "track-line"], (e.target as HTMLInputElement).checked);
   }
@@ -35,6 +38,9 @@ export class TrackLayer {
       info.textContent = "ไม่พบรายชื่ออุปกรณ์ในระบบ";
       return;
     }
+    // ซิงก์ปฏิทินกับเครื่อง/วันที่ปัจจุบัน (devices-layer ตั้งวันล่าสุดที่มีข้อมูลไว้ใน input#track-date)
+    this.calendar.setDevice(dev);
+    this.calendar.set(day);
     let res: ReadingsResponse;
     try {
       res = await api<ReadingsResponse>("/readings", { device: dev, ...dayRange(day), interval: "1min" });

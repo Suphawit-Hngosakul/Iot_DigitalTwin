@@ -66,6 +66,16 @@
   color: #334155;
 }
 
+/* ปฏิทินในแผงแผนที่ (เส้นทางเดิน): ช่องวันที่ยืดเต็มแถว */
+.track-date {
+  margin-top: 6px;
+}
+
+.track-date .cal-field {
+  flex: 1;
+  min-width: 0;
+}
+
 .cal-step,
 .cal-field {
   font: inherit;
