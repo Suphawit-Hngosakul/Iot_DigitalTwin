@@ -1,5 +1,6 @@
 import * as echarts from "echarts";
 import { api, errMsg } from "../api";
+import { airMinusLst, hasIot } from "../utils/cell";
 import { fmt } from "../utils/format";
 import { byId, errHtml, esc } from "../utils/html";
 import type {
@@ -30,8 +31,13 @@ export class StatsController {
   constructor(
     private getPeriod: () => string | null,
     private getMatch: () => "all" | "window",
+    private onCellClick: (cellId: string) => void,
   ) {
     byId<HTMLSelectElement>("sc-x").onchange = () => this.drawScatter();
+    byId("pair-table").onclick = (e) => {
+      const tr = (e.target as HTMLElement).closest<HTMLElement>("tr[data-cell]");
+      if (tr?.dataset.cell) this.onCellClick(tr.dataset.cell);
+    };
   }
 
   private chart(id: string) {
@@ -62,7 +68,10 @@ export class StatsController {
         api<AnalyticsGroups>("/analytics/groups", q),
         api<AnalyticsSpatialAutocorr>("/analytics/spatial_autocorr", q),
         api<AnalyticsStationDiurnal>("/analytics/station_diurnal", q),
-        api<GridFeatureCollection>("/grid", { ...q, vars: "lst_mean,ndvi_mean,ndbi_mean,builtup_pct,air_temp_mean" }).catch(() => null),
+        api<GridFeatureCollection>("/grid", {
+          ...q,
+          vars: "lst_mean,ndvi_mean,ndbi_mean,builtup_pct,air_temp_mean,n_iot_minutes,n_devices",
+        }).catch(() => null),
       ]);
 
       const li = cor.variables.indexOf("lst_mean");
@@ -150,6 +159,7 @@ export class StatsController {
 
       this.scGrid = grid;
       this.drawScatter();
+      this.drawPairTable();
 
       if (s3) {
         this.chart("c-coef").setOption(
@@ -233,7 +243,7 @@ export class StatsController {
     const pts = g.features
       .map((f) => f.properties)
       .filter((p) => typeof p[xk] === "number" && typeof p[yk] === "number")
-      .map((p) => [p[xk] as number, p[yk] as number]);
+      .map((p) => [p[xk] as number, p[yk] as number, String(p.cell_id)] as [number, number, string]);
 
     const n = pts.length;
     const mx = n ? pts.reduce((s, p) => s + p[0], 0) / n : 0;
@@ -266,7 +276,12 @@ export class StatsController {
 
     this.chart("c-scatter").setOption(
       {
-        tooltip: {},
+        tooltip: {
+          formatter: (p: { seriesType: string; value: [number, number, string?] }) =>
+            p.seriesType === "scatter"
+              ? `บล็อก ${esc(p.value[2] ?? "")}<br>${LABEL[xk]}: ${p.value[0].toFixed(2)}<br>${LABEL[yk]}: ${p.value[1].toFixed(2)}`
+              : "เส้นแนวโน้ม",
+        },
         grid: { left: 50, right: 10, top: 20, bottom: 40 },
         xAxis: { type: "value", scale: true, name: LABEL[xk], nameLocation: "middle", nameGap: 25 },
         yAxis: { type: "value", scale: true, name: LABEL[yk] },
@@ -286,5 +301,49 @@ export class StatsController {
       },
       true,
     );
+  }
+
+  /** ตารางจับคู่อากาศ IoT กับ LST ราย cell — แสดงเฉพาะเซลล์ที่มีข้อมูล IoT */
+  private drawPairTable() {
+    const box = byId("pair-table");
+    const sumEl = byId("pair-summary");
+    const g = this.scGrid;
+    if (!g) {
+      sumEl.textContent = "";
+      box.innerHTML = `<p class="note">โหลด /grid ไม่สำเร็จ</p>`;
+      return;
+    }
+    const rows = g.features
+      .map((f) => f.properties)
+      .filter((p) => hasIot(p) && typeof p.lst_mean === "number")
+      .map((p) => ({ p, d: airMinusLst(p) as number }))
+      .sort((a, b) => b.d - a.d);
+
+    if (!rows.length) {
+      sumEl.textContent = "";
+      box.innerHTML = `<p class="note">ช่วงเวลานี้ยังไม่มีบล็อกที่มีข้อมูล IoT ≥ 5 นาที</p>`;
+      return;
+    }
+
+    const meanD = rows.reduce((s, r) => s + r.d, 0) / rows.length;
+    sumEl.textContent = `${rows.length} บล็อก · ส่วนต่างเฉลี่ย (อากาศ − LST) ${meanD > 0 ? "+" : ""}${meanD.toFixed(2)} °C`;
+    box.innerHTML = `
+      <table class="d-table pair-table">
+        <thead><tr>
+          <th>บล็อก (cell_id)</th><th>LST (°C)</th><th>อากาศ IoT (°C)</th><th>อากาศ − LST (°C)</th><th>นาที IoT</th><th>เครื่อง</th>
+        </tr></thead>
+        <tbody>${rows
+          .map(
+            ({ p, d }) => `<tr data-cell="${esc(String(p.cell_id))}" title="คลิกเพื่อดูบล็อกนี้บนแผนที่">
+              <td><code>${esc(String(p.cell_id))}</code></td>
+              <td>${fmt(p.lst_mean, 2)}</td>
+              <td>${fmt(p.air_temp_mean, 2)}</td>
+              <td class="${d > 0 ? "warn" : ""}">${d > 0 ? "+" : ""}${d.toFixed(2)}</td>
+              <td>${fmt(p.n_iot_minutes, 0)}</td>
+              <td>${fmt(p.n_devices, 0)}</td>
+            </tr>`,
+          )
+          .join("")}</tbody>
+      </table>`;
   }
 }

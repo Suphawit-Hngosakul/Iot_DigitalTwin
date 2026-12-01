@@ -96,6 +96,12 @@ export class MapController {
     await this.hotspot.load();
   }
 
+  /** เปิด Dashboard ของเซลล์และซูมไปที่เซลล์ (เรียกจากตารางจับคู่ในหน้าสถิติ) */
+  openCell(cellId: string) {
+    this.map.resize();
+    return this.grid.openDashboard(cellId, true);
+  }
+
   resize() {
     this.map.resize();
   }

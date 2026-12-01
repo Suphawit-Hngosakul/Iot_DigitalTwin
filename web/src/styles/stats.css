@@ -264,3 +264,26 @@
   border-radius: 4px;
   margin-right: 6px;
 }
+
+/* ตารางจับคู่ IoT × LST ราย cell */
+.pair-card {
+  margin-top: 12px;
+}
+
+.pair-scroll {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.pair-table th {
+  position: sticky;
+  top: 0;
+}
+
+.pair-table tbody tr {
+  cursor: pointer;
+}
+
+.pair-table tbody tr:hover {
+  background: #eef2ff;
+}

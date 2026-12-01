@@ -22,6 +22,10 @@ async function bootstrap() {
   const stats = new StatsController(
     () => currentPeriod,
     () => currentMatch,
+    (cellId) => {
+      showTab("map");
+      mapCtrl.openCell(cellId);
+    },
   );
   const research = new ResearchController(
     () => currentPeriod,
