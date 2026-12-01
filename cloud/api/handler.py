@@ -5,7 +5,8 @@ API Gateway HTTP API (payload format 2.0), all GET, JSON out:
     /devices                                   registry + latest published hour
     /latest?device=                            last readings_1min row
     /readings?device=&from=&to=&interval=      readings_1s (<= 6 h) or readings_1min (<= 31 d)
-    /quality?device=&from=&to=                 loss per hour (<= 31 d)
+    /quality?device=&from=&to=                 loss + minutes covered per hour (<= 31 d)
+    /days?device=&month=YYYY-MM                days of one month that have data (calendar)
     /layers?period=                            satellite PNG layers (presigned URLs) + bounds + legend (#34)
     /grid?period=&vars=&match=                 GeoJSON 90 m grid with per-cell values (#34)
     /grid/{cell_id}?period=                    every value of one cell, window + all (#34)
@@ -34,6 +35,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -357,16 +359,34 @@ def get_readings(params: dict) -> dict:
 
 
 def get_quality(params: dict) -> dict:
+    """Per published hour: loss (Record_ID gaps, batch_eval) + time coverage.
+
+    loss_rate only sees rows missing *between* the first and last Record_ID of a
+    session, so an hour that starts at :21 or a device that was off still has
+    loss 0. covered_minutes / coverage = minutes of the hour that have data in
+    readings_1min, which is what "how complete is this hour" means on the web.
+    """
     device = _require_device(params)
     start, end = parse_range(params, QUALITY_MAX_RANGE)
+    dates = _sql_in(partition_dates(start, end))
     sql = (
+        "WITH q AS ("
         "SELECT batch_id, "
         "SUM(expected_rows) AS expected_rows, SUM(received_rows) AS received_rows, "
         "SUM(missing_rows) AS missing_rows, SUM(duplicate_rows) AS duplicate_rows, "
         "SUM(invalid_rows) AS invalid_rows, COUNT(*) AS sessions "
-        f"FROM quality WHERE device_id = '{device}' "
-        f"AND date IN {_sql_in(partition_dates(start, end))} "
-        "GROUP BY batch_id ORDER BY batch_id")
+        f"FROM quality WHERE device_id = '{device}' AND date IN {dates} "
+        "GROUP BY batch_id), "
+        "m AS ("
+        "SELECT concat(device_id, '__', date, '__', "
+        "lpad(CAST(hour(minute_local) AS varchar), 2, '0')) AS batch_id, "
+        "COUNT(DISTINCT minute_local) AS covered_minutes "
+        f"FROM readings_1min WHERE device_id = '{device}' AND date IN {dates} "
+        "GROUP BY 1) "
+        "SELECT q.batch_id, q.expected_rows, q.received_rows, q.missing_rows, "
+        "q.duplicate_rows, q.invalid_rows, q.sessions, "
+        "COALESCE(m.covered_minutes, 0) AS covered_minutes "
+        "FROM q LEFT JOIN m ON q.batch_id = m.batch_id ORDER BY q.batch_id")
     columns, rows = run_query(sql)
     hours = []
     for r in rows:
@@ -380,8 +400,43 @@ def get_quality(params: dict) -> dict:
         row["dropped_rows"] = (row["duplicate_rows"] or 0) + (row["invalid_rows"] or 0)
         # Same definition as batch_eval: missing / expected over the hour.
         row["loss_rate"] = (row["missing_rows"] or 0) / expected if expected else 0.0
+        covered = min(row.get("covered_minutes") or 0, 60)
+        row["covered_minutes"] = covered
+        row["coverage"] = covered / 60
         hours.append(row)
     return {"device": device, "from": _iso(start), "to": _iso(end), "hours": hours}
+
+
+MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def month_dates(month: str) -> list[str]:
+    """'2026-11' -> every date of that month (partition values, built here)."""
+    m = MONTH_RE.match(month or "")
+    if not m or not 1 <= int(m.group(2)) <= 12:
+        raise ApiError(400, "month must be YYYY-MM")
+    first = datetime(int(m.group(1)), int(m.group(2)), 1)
+    nxt = datetime(first.year + first.month // 12, first.month % 12 + 1, 1)
+    return partition_dates(first, nxt)
+
+
+def get_days(params: dict) -> dict:
+    """Days of one month that have readings, for the web date calendar.
+
+    minutes = distinct minutes with data in readings_1min (one day = 1440 max),
+    hours = distinct hours with data.
+    """
+    device = _require_device(params)
+    month = (params.get("month") or "").strip()
+    dates = month_dates(month)
+    sql = ("SELECT date, COUNT(DISTINCT minute_local) AS minutes, "
+           "COUNT(DISTINCT hour(minute_local)) AS hours "
+           f"FROM readings_1min WHERE device_id = '{device}' AND date IN {_sql_in(dates)} "
+           "GROUP BY date ORDER BY date")
+    columns, rows = run_query(sql)
+    days = [dict(zip(columns, r)) for r in rows]
+    days = [d for d in days if d.get("minutes")]
+    return {"device": device, "month": month, "days": days}
 
 # --- satellite: /layers ----------------------------------------------------
 
@@ -632,6 +687,7 @@ ROUTES = {
     "/latest": get_latest,
     "/readings": get_readings,
     "/quality": get_quality,
+    "/days": get_days,
     "/layers": get_layers,
     "/grid": get_grid,
 }

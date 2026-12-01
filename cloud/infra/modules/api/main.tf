@@ -1,4 +1,4 @@
-# Lambda api + its own HTTP API: GET /devices /latest /readings /quality (spec 40 §3, #18)
+# Lambda api + its own HTTP API: GET /devices /latest /readings /quality /days (spec 40 §3, #18)
 # + /layers /grid /grid/{cell_id} (#34).
 # Separate from the ingest API so CORS / throttling for the web never touch device uploads.
 terraform {
@@ -31,7 +31,7 @@ variable "throttle_rate" {
 
 locals {
   function_name = "${var.name_prefix}-api"
-  routes        = ["/devices", "/latest", "/readings", "/quality", "/layers", "/grid", "/grid/{cell_id}", "/analytics/{metric}"]
+  routes        = ["/devices", "/latest", "/readings", "/quality", "/days", "/layers", "/grid", "/grid/{cell_id}", "/analytics/{metric}"]
 }
 
 # handler.py + common/{schema,grid,satellite_schema,curated}.py + devices.csv (stdlib + boto3 only, no layer).

@@ -2,11 +2,13 @@ import * as echarts from "echarts";
 import { api, errMsg, toMinuteObjects } from "../api";
 import { dayOf, fmtNum as fmt, nextDay, statsOf } from "../utils/format";
 import { byId, esc } from "../utils/html";
-import type { DeviceInfo, QualityResponse, ReadingMinuteRow, ReadingsResponse } from "../types";
+import { DateCalendar } from "./date-calendar";
+import type { DeviceInfo, QualityHour, QualityResponse, ReadingMinuteRow, ReadingsResponse } from "../types";
 
-/** แท็บ IoT › ข้อมูลย้อนหลัง: กราฟเวลาจาก /readings, ความสมบูรณ์ข้อมูลจาก /quality และดาวน์โหลด CSV */
+/** แท็บ IoT › ข้อมูลย้อนหลัง: กราฟเวลาจาก /readings, ความครอบคลุมข้อมูลรายชั่วโมงจาก /quality และดาวน์โหลด CSV */
 export class IotHistoryController {
   private charts: Record<string, echarts.ECharts> = {};
+  private calendar = new DateCalendar(() => this.load());
   private devices: DeviceInfo[] | null = null;
   private lastKey: string | null = null;
   private lastRows: Record<string, unknown>[] = [];
@@ -33,10 +35,11 @@ export class IotHistoryController {
 
     devSel.onchange = () => {
       const d = this.devices?.find((x) => x.device_id === devSel.value);
-      if (d?.latest_hour_local) dateIn.value = dayOf(d.latest_hour_local);
+      this.calendar.setDevice(devSel.value);
+      // เปลี่ยนเครื่อง → ไปวันล่าสุดที่เครื่องนั้นมีข้อมูล
+      this.calendar.set(d?.latest_hour_local ? dayOf(d.latest_hour_local) : dateIn.value);
       this.load();
     };
-    dateIn.onchange = () => this.load();
     winSel.onchange = () => this.load();
     intSel.onchange = () => {
       // โหมด 1s รองรับสูงสุด 6 ชั่วโมง หากเลือกทั้งวันอยู่ให้สลับเป็นช่วงเช้าให้อัตโนมัติ
@@ -91,7 +94,9 @@ export class IotHistoryController {
       const first = this.devices.find((d) => d.latest_hour_local) || this.devices[0];
       if (first) {
         sel.value = first.device_id;
-        if (first.latest_hour_local) dateIn.value = dayOf(first.latest_hour_local);
+        this.calendar.setDevice(first.device_id);
+        // เปิดหน้ามาที่วันล่าสุดที่มีข้อมูล
+        this.calendar.set(first.latest_hour_local ? dayOf(first.latest_hour_local) : dateIn.value);
       }
     }
 
@@ -202,24 +207,42 @@ export class IotHistoryController {
       true,
     );
 
+    // ทุกชั่วโมงในช่วงที่เลือก ชั่วโมงที่ไม่มีใน /quality = ไม่มีข้อมูล (0%)
+    const byHour = new Map(ql.hours.map((h) => [h.hour_local.slice(11, 13), h]));
+    const h0 = Number(range.from.slice(11, 13));
+    const h1 = range.to.slice(0, 10) === range.from.slice(0, 10) ? Number(range.to.slice(11, 13)) : 24;
+    const slots: { hh: string; h: QualityHour | undefined }[] = [];
+    for (let i = h0; i < h1; i++) {
+      const hh = String(i).padStart(2, "0");
+      slots.push({ hh, h: byHour.get(hh) });
+    }
+    const covPct = (h?: QualityHour) => (h ? +Math.min(100, (h.coverage ?? (h.covered_minutes ?? 0) / 60) * 100).toFixed(1) : 0);
+
     this.chart("c-quality").setOption(
       {
         tooltip: {
           trigger: "axis",
           formatter: (ps: { dataIndex: number }[]) => {
-            const h = ql.hours[ps[0].dataIndex];
-            const okPct = Math.max(0, 100 - h.loss_rate * 100).toFixed(1);
-            return `เวลา ${h.hour_local.slice(11, 13)}:00 น.<br>ความสมบูรณ์ข้อมูล: <b>${okPct}%</b><br>ได้รับ ${h.received_rows} / ${h.expected_rows} แถว`;
+            const { hh, h } = slots[ps[0].dataIndex];
+            if (!h) return `เวลา ${hh}:00 น.<br>ไม่มีข้อมูล`;
+            const lossPct = (h.loss_rate * 100).toFixed(1);
+            return (
+              `เวลา ${hh}:00 น.<br>ความครอบคลุม: <b>${covPct(h)}%</b> (${h.covered_minutes ?? "—"} / 60 นาที)` +
+              `<br>แถวหายระหว่างส่ง: ${lossPct}% (${h.missing_rows} / ${h.expected_rows} แถว)`
+            );
           },
         },
         grid: { left: 48, right: 14, top: 24, bottom: 26 },
-        xAxis: { type: "category", data: ql.hours.map((h) => h.hour_local.slice(11, 13) + ":00") },
+        xAxis: { type: "category", data: slots.map((s) => s.hh + ":00") },
         yAxis: { type: "value", min: 0, max: 100, name: "%" },
         series: [
           {
             type: "bar",
-            data: ql.hours.map((h) => +Math.max(0, 100 - h.loss_rate * 100).toFixed(1)),
-            itemStyle: { color: (p: { value: number }) => (p.value >= 95 ? "#16a34a" : "#f59e0b"), borderRadius: [4, 4, 0, 0] },
+            data: slots.map((s) => covPct(s.h)),
+            itemStyle: {
+              color: (p: { value: number }) => (p.value >= 95 ? "#16a34a" : p.value >= 50 ? "#f59e0b" : "#ef4444"),
+              borderRadius: [4, 4, 0, 0],
+            },
           },
         ],
       },

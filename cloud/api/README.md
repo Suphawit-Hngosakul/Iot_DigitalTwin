@@ -9,7 +9,8 @@ Lambda `iot-dt-api` (Python 3.12, role `iot-dt-api-lambda`, stdlib + boto3 ไ�
 | GET | `/devices` | — | `devices.csv` + publish marker `curated/_success/iot/<batch_id>.json` (ไม่ใช้ Athena) |
 | GET | `/latest` | `device` | `readings_1min` เฉพาะวันที่ของชั่วโมงล่าสุดที่ publish |
 | GET | `/readings` | `device`, `from`, `to`, `interval=1s\|1min` (default 1min) | `readings_1s` (≤ 6 ชม.) / `readings_1min` (≤ 31 วัน) |
-| GET | `/quality` | `device`, `from`, `to` (≤ 31 วัน) | `quality` รวมทุก session ต่อชั่วโมง |
+| GET | `/quality` | `device`, `from`, `to` (≤ 31 วัน) | `quality` รวมทุก session ต่อชั่วโมง + `covered_minutes`/`coverage` จาก `readings_1min` |
+| GET | `/days` | `device`, `month=YYYY-MM` | วันที่มีข้อมูลในเดือนนั้น (`date`, `minutes`, `hours`) ใช้กับปฏิทินเว็บ |
 | GET | `/layers` | `period` (ไม่ใส่ = composite ฤดูล่าสุด) | marker `curated/_success/satellite/` + `curated/satellite/layers/<period>/` (ไม่ใช้ Athena) |
 | GET | `/grid` | `period`, `vars`, `match=window\|all` (default all) | `cell_period` (Iceberg, #32) → GeoJSON กริด 90 m |
 | GET | `/grid/{cell_id}` | `period` | `cell_period` ทั้ง `window` และ `all` ของเซลล์เดียว (popup) |

@@ -421,10 +421,14 @@
                 >อุปกรณ์ตรวจวัด
                 <select id="iot-dev"></select>
               </label>
-              <label
-                >วันที่
-                <input type="date" id="iot-date" value="2026-11-21" />
-              </label>
+              <div class="iot-date">
+                <span class="iot-date-label">วันที่</span>
+                <button type="button" id="iot-date-prev" class="cal-step" title="วันก่อนหน้าที่มีข้อมูล" aria-label="วันก่อนหน้าที่มีข้อมูล">◀</button>
+                <button type="button" id="iot-date-field" class="cal-field" aria-haspopup="dialog">เลือกวันที่</button>
+                <button type="button" id="iot-date-next" class="cal-step" title="วันถัดไปที่มีข้อมูล" aria-label="วันถัดไปที่มีข้อมูล">▶</button>
+                <input type="hidden" id="iot-date" value="2026-11-21" />
+                <div id="iot-cal-pop" class="cal-pop hidden" role="dialog" aria-label="เลือกวันที่มีข้อมูล"></div>
+              </div>
               <label
                 >ช่วงเวลา
                 <select id="iot-window">
@@ -466,7 +470,7 @@
               <div class="chart sm" id="c-lux"></div>
             </div>
             <div class="card">
-              <h3>ความสมบูรณ์ของข้อมูลรายชั่วโมง (%)</h3>
+              <h3>ความครอบคลุมของข้อมูลรายชั่วโมง (%) <small>(นาทีที่มีข้อมูล ÷ 60)</small></h3>
               <div class="chart sm" id="c-quality"></div>
             </div>
           </div>
