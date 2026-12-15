@@ -1,6 +1,6 @@
 # web/
 
-Vite + TypeScript + MapLibre GL JS + ECharts — build เป็นไฟล์ static แล้ว deploy ขึ้น S3 (spec 70, D14) เปิดผ่าน CloudFront (HTTPS) หรือ S3 static website (HTTP) ตาม `web_cdn_enabled` ตอนนี้ใช้ S3 website แบบ HTTP รอ AWS ยืนยันบัญชีสำหรับ CloudFront
+Vite + TypeScript + MapLibre GL JS + ECharts — build เป็นไฟล์ static แล้ว deploy ขึ้น S3 เปิดผ่าน CloudFront (HTTPS) หรือ S3 static website (HTTP) ตาม `web_cdn_enabled` ตอนนี้ใช้ S3 website แบบ HTTP รอ AWS ยืนยันบัญชีสำหรับ CloudFront
 
 deploy ไม่ต้องสั่งเอง: `python cloud/infra/deploy.py` build (`npm ci` + `npm run build`) แล้วอัป `web/dist` ให้ ดู [`docs/deploy.md`](../docs/deploy.md)
 
@@ -34,7 +34,7 @@ npm run format       # Prettier จัดรูปแบบทุกไฟล์
 - `api_url` ว่าง → ไม่มีข้อมูลให้แสดง (ใช้ตอนพัฒนาในเครื่องเท่านั้น)
 - `hub_live_url` ว่าง → แท็บ Realtime ถาม `/latest` ทุก 2 วินาทีแทน WebSocket
 
-อาคาร 3D อ่านจาก `public/data/buildings.geojson` (แปลงจาก `building.shp` ด้วย `scripts/convert_buildings.py`, D26) ไฟล์นี้ไม่ commit ต้องวางเองก่อน build ไม่มีไฟล์ = แผนที่ใช้อาคารตัวอย่าง
+อาคาร 3D อ่านจาก `public/data/buildings.geojson` (แปลงจาก `building.shp` ด้วย `scripts/convert_buildings.py`) ไฟล์นี้ไม่ commit ต้องวางเองก่อน build ไม่มีไฟล์ = แผนที่ใช้อาคารตัวอย่าง
 
 ## โครงโค้ด
 

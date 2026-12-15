@@ -1,11 +1,11 @@
 # cloud/analytics
 
-รวมข้อมูล IoT + ดาวเทียมบนกริดกลาง 90×90 ม. (`EPSG:32647`) และคำนวณสถิติ **S1–S8** (#33, Spec 60) ลง `curated/analytics/`
+รวมข้อมูล IoT + ดาวเทียมบนกริดกลาง 90×90 ม. (`EPSG:32647`) และคำนวณสถิติ **S1–S8** ลง `curated/analytics/`
 
 ## โครงสร้างโมดูล
 
-- `curated_merge/` (#32): Step Functions `iot-dt-curated-merge` รวม `satellite_grid` + `buildings_grid` + `readings_1min` ลงตาราง Iceberg `iot_walking.cell_period`
-- `stats/` (#33): โมดูลคำนวณสถิติกลาง (Pure NumPy/Pandas, `seed=42`) ใช้ร่วมกันทั้ง Lambda และ Verification Notebook:
+- `curated_merge/`: Step Functions `iot-dt-curated-merge` รวม `satellite_grid` + `buildings_grid` + `readings_1min` ลงตาราง Iceberg `iot_walking.cell_period`
+- `stats/`: โมดูลคำนวณสถิติกลาง (Pure NumPy/Pandas, `seed=42`) ใช้ร่วมกันทั้ง Lambda และ Verification Notebook:
   - **S1 (`summary`)**: สถิติพรรณนา (`n`, `mean`, `sd`, `min`, `p25`, `median`, `p75`, `max`, `p90`)
   - **S2 (`correlation`)**: Pearson $r$ และ Spearman rank $\rho$ พร้อมการเทียบอันดับ IoT กับ LST และข้อจำกัด
   - **S3–S4 (`regression`)**: Standardized OLS, VIF (แจ้งเตือนเมื่อ `VIF > 5`), Bootstrap 95% CI, Spatial Block CV (Roberts et al., 2017) และตัวชี้วัดเชิงพรรณนา P25→P75 ที่โครงการกำหนดขึ้นเอง

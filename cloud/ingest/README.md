@@ -1,4 +1,4 @@
-# cloud/ingest (issue #9, สเปค 20)
+# cloud/ingest
 
 `POST /ingest` — body เป็น CSV ดิบ ≤ 300 แถว (~36 KB) ส่งทีละก้อน
 

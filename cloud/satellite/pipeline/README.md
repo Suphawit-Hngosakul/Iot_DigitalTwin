@@ -1,6 +1,6 @@
-# cloud/satellite/pipeline — satellite pipeline (#30, #31, spec 51)
+# cloud/satellite/pipeline — satellite pipeline
 
-Step Functions `iot-dt-sat-pipeline` (1 execution = 1 batch) อ่าน batch ที่ `satellite_ingest` เขียนไว้ใน `raw/satellite/` แล้วแปลงเป็นค่าต่อเซลล์ 90 m + layer ของแผนที่ แบ่ง zone ตาม D23 (raw → trusted → curated + quarantine)
+Step Functions `iot-dt-sat-pipeline` (1 execution = 1 batch) อ่าน batch ที่ `satellite_ingest` เขียนไว้ใน `raw/satellite/` แล้วแปลงเป็นค่าต่อเซลล์ 90 m + layer ของแผนที่ แบ่ง zone เป็น raw → trusted → curated + quarantine
 
 ```
 raw/satellite/<batch>/_COMPLETE  ──(S3 → EventBridge rule iot-dt-sat-complete)──►
@@ -16,13 +16,13 @@ batch_id = ชื่อโฟลเดอร์: `scene_<YYYY-MM-DD>`, `season_<
 | CheckBatch | `iot-dt-sat-check-batch` | สร้าง manifest (key, etag, size) + hash; `NO_DATA` ถ้าไม่มี `_COMPLETE` หรือวันที่อยู่ใน `skipped/`; `ALREADY_PROCESSED` ถ้า hash ตรงกับใน `curated/_success/` |
 | ValidateBatch | `iot-dt-sat-validate-batch` | ตรวจด้วย contract (`cloud/pipeline/contracts/satellite_scene\|satellite_season\|buildings.yaml`) เขียน `validation/<source>/<batch>/report.json` แถวเสีย → `quarantine/rows/` key ซ้ำ → `quarantine/duplicate/` |
 | QuarantineBatch | `iot-dt-sat-quarantine-batch` | batch ที่ไม่ผ่านกฎระดับ BLOCK: คัดลอกไฟล์ raw + `reason.json` → `quarantine/batch/<source>/<batch>/` |
-| WriteTrusted | `iot-dt-sat-write-trusted` | พิกเซล 30 m → เซลล์ 90 m (3×3 ไม่ resample, D11) → `trusted/satellite_grid/period_type=<t>/year=<y>/<period>.parquet` / `trusted/buildings_grid/year=<y>/buildings_<y>.parquet` |
+| WriteTrusted | `iot-dt-sat-write-trusted` | พิกเซล 30 m → เซลล์ 90 m (3×3 ไม่ resample) → `trusted/satellite_grid/period_type=<t>/year=<y>/<period>.parquet` / `trusted/buildings_grid/year=<y>/buildings_<y>.parquet` |
 | RenderLayers | `iot-dt-sat-render-layers` | PNG + JSON (มุมภาพสำหรับ image source ของ MapLibre + legend) → `curated/satellite/layers/<batch>/{lst,ndvi,ndbi}` / `layers/static/building_density` (สเกลสีคงที่ ทุกฉากเทียบกันได้) |
 | VerifyBatch | `iot-dt-sat-verify-batch` | raw ไม่เปลี่ยน, จำนวนแถวรวมกันได้, แถว parquet = จำนวนเซลล์ใน AOI, LST เฉลี่ยของเซลล์เทียบพิกเซลต่างไม่เกิน 0.5 °C, ไฟล์ layer ครบ → เขียน `curated/_success/<source>/<batch>.json` |
 
 ทุกขั้นอ่าน raw และรัน contract ใหม่เอง ไม่ส่งแถวผ่าน Step Functions (จำกัด 256 KB) ผลจึงเหมือนเดิมทุกครั้ง
 
-ไม่อ่าน `bands.tif` เลย และไม่มี output ไหนส่งเส้นขอบเขต AOI ออกไป (D17)
+ไม่อ่าน `bands.tif` เลย และไม่มี output ไหนส่งเส้นขอบเขต AOI ออกไป
 
 ## Deploy
 

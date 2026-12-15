@@ -14,7 +14,7 @@ iot/firmware/
     ├── globals.h/.cpp      # ตัวแปรใช้ร่วม: struct ข้อมูลเซนเซอร์, mutex, คิว audio, สถานะ, MutexLock, readXxxSafe()
     ├── settings.h/.cpp     # ค่าที่แก้ได้ตอนรัน เก็บใน NVS: โหลด/บันทึก/รีเซ็ต, ตรวจช่วง, Device ID จาก MAC, Session
     ├── config_portal.h/.cpp # Setup Mode: ปุ่ม BOOT, Wi-Fi AP + หน้าเว็บตั้งค่า + ตั้งเวลา RTC
-    ├── wifi_ntp.h/.cpp     # ตอนบูต: ต่อ Wi-Fi → NTP ตั้ง RTC แล้ว netTask ต่อ Wi-Fi ค้างไว้ + reconnect (#5)
+    ├── wifi_ntp.h/.cpp     # ตอนบูต: ต่อ Wi-Fi → NTP ตั้ง RTC แล้ว netTask ต่อ Wi-Fi ค้างไว้ + reconnect
     ├── rtc_helper.h/.cpp   # DS3231: อ่าน/ตั้งเวลา, Time_Valid, ตั้งจากเวลา GPS, สร้างชื่อไฟล์/โฟลเดอร์, มาโคร LOG()
     ├── audio_engine.h/.cpp # ไมค์ INMP441 (I2S): micTask, header WAV, init ไดรเวอร์ใหม่เมื่อ error
     ├── sd_logger.h/.cpp    # หัวใจการบันทึก: mount SD, คำนวณ dB SPL/dBA, เขียน WAV + CSV + Flags, remount, sdProcessTask
@@ -96,7 +96,7 @@ iot/firmware/
 | SD | `SD_ERROR_THRESHOLD` / `SD_REMOUNT_INTERVAL_MS` | 10 ครั้ง / 10 s |
 | Data Quality | `SPL_MIN_DB`–`SPL_MAX_DB`, `TEMP_MIN_C`–`TEMP_MAX_C`, `HUMID_*`, `LUX_RAW_MAX`, `GPS_MAX_HDOP`, `SPL_STALE_MS`, `TIME_MIN_YEAR` | 30–120 dB, −40–80 °C, 0–100 %, 54612, 5, 3000 ms, 2025 |
 | ระบบ | `WDT_TIMEOUT_S` / `I2S_ERROR_THRESHOLD` / `GPS_VALID_TIMEOUT_MS` / `SENSOR_WARMUP_SEC` | 10 / 50 / 5000 / 3 |
-| Stack | `STACK_MIC`, `STACK_SD_PROCESS`, `STACK_GPS`, `STACK_LUX`, `STACK_DHT`, `STACK_OLED`, `STACK_NET`, `STACK_UPLOAD` | 4096, 6144, 3072/4096/3072, 4096, 4096, 8192 (ลดตาม spike #4 + ค่า `[STACK]` จากบอร์ดจริง ให้มี RAM พอทำ TLS — ดู `[STACK]` ใน Serial) |
+| Stack | `STACK_MIC`, `STACK_SD_PROCESS`, `STACK_GPS`, `STACK_LUX`, `STACK_DHT`, `STACK_OLED`, `STACK_NET`, `STACK_UPLOAD` | 4096, 6144, 3072/4096/3072, 4096, 4096, 8192 (ลดตามผลทดสอบ RAM + ค่า `[STACK]` จากบอร์ดจริง ให้มี RAM พอทำ TLS — ดู `[STACK]` ใน Serial) |
 | อัป CSV | `UPLOAD_*`, `HTTP_TIMEOUT_MS` | ดูข้อ 7 |
 | Setup Mode | `CONFIG_AP_SSID` / `CONFIG_AP_PASS` / `CONFIG_PORTAL_TIMEOUT_MS` / `CONFIG_BUTTON_PIN` | IoT-Walking-Setup / walking123 / 5 นาที / GPIO0 |
 
@@ -216,9 +216,9 @@ iot/firmware/
 \n
 ---
 
-## 7. อัป CSV ขึ้น cloud (issue #7)
+## 7. อัป CSV ขึ้น cloud
 
-`uploadTask` ส่ง CSV บน SD ไปที่ ingest (`cloud/ingest/`, สเปค 20) ทีละก้อน ≤ 300 แถว เน็ตหลุดนานแค่ไหน พอกลับมาจะส่งย้อนหลังจากไฟล์เก่าสุดก่อนจนครบ แล้วตามไฟล์ที่กำลังเขียน
+`uploadTask` ส่ง CSV บน SD ไปที่ ingest (`cloud/ingest/`) ทีละก้อน ≤ 300 แถว เน็ตหลุดนานแค่ไหน พอกลับมาจะส่งย้อนหลังจากไฟล์เก่าสุดก่อนจนครบ แล้วตามไฟล์ที่กำลังเขียน
 
 **เปิดใช้ (ทีละขั้น):**
 
@@ -234,7 +234,7 @@ iot/firmware/
 
 **ส่งบ่อยแค่ไหน:** เขียน SD ทุก 1 วินาที แต่ส่งเป็นก้อน — ช่วงส่งย้อนหลัง ก้อนละ 300 แถวทุก ~10 วินาที · ตามทันแล้ว รอครบ 300 แถว (~5 นาทีที่ CSV=1000ms) หรือส่งเท่าที่มีเมื่อครบ `UPLOAD_PARTIAL_MS` → ~12–13 ไฟล์/ชั่วโมง/เครื่อง (~32 KB/ไฟล์) ข้อมูลบน S3 ช้ากว่าจริง ~5 นาที (ค่าสดดูได้ทาง realtime ข้อ 8)
 
-**ปลายทางบน S3:** `raw/csv/device_id=<id>/date=<YYYY-MM-DD>/hour=<HH>/part-<session>-<first>-<last>.csv` (วัน/ชั่วโมงตาม DateTime ในแถว เวลาไทย) ก้อนที่คร่อมชั่วโมงถูก ingest แยกเป็นไฟล์ชื่อเดียวกันในแต่ละชั่วโมง · pipeline (สเปค 30) รวมเป็น Parquet รายชั่วโมงทีหลัง
+**ปลายทางบน S3:** `raw/csv/device_id=<id>/date=<YYYY-MM-DD>/hour=<HH>/part-<session>-<first>-<last>.csv` (วัน/ชั่วโมงตาม DateTime ในแถว เวลาไทย) ก้อนที่คร่อมชั่วโมงถูก ingest แยกเป็นไฟล์ชื่อเดียวกันในแต่ละชั่วโมง · pipeline รวมเป็น Parquet รายชั่วโมงทีหลัง
 
 **ไฟล์บน SD ที่ uploader สร้าง:**
 
@@ -248,7 +248,7 @@ iot/firmware/
 
 **ส่งซ้ำเอง:** ลบ `<csv>.idx` ของไฟล์นั้น → เครื่องส่งทั้งไฟล์ใหม่ (ingest เขียนทับ key เดิม + pipeline ตัดแถวซ้ำด้วย Session/Record_ID)
 
-**ทำไมส่งเป็น HTTP ผ่าน relay (ตัดสินใจ 2026-11-17):** บอร์ดนี้ (ไม่มี PSRAM) เปิด HTTPS ไม่ได้ระหว่างอัด WAV — ทดสอบจริง: ก่อน POST heap ว่าง ~79 KB (ก้อนใหญ่สุด 41 KB) แต่ TLS handshake ใช้จนเหลือ < 1.3 KB แล้วยังขอเพิ่ม (`X509 - Allocation of memory failed`) ลด buffer ทีละไม่กี่ KB ไม่พอ จึงส่ง HTTP ธรรมดาไป EC2 relay (`cloud/relay/`) ที่ส่งต่อเป็น HTTPS ไป ingest เดิม — ข้อมูลและ token ช่วงบอร์ด → EC2 **ไม่เข้ารหัส** · โค้ดยังรองรับ `https://` สำหรับบอร์ดที่มี PSRAM
+**ทำไมส่งเป็น HTTP ผ่าน relay:** บอร์ดนี้ (ไม่มี PSRAM) เปิด HTTPS ไม่ได้ระหว่างอัด WAV — ทดสอบจริง: ก่อน POST heap ว่าง ~79 KB (ก้อนใหญ่สุด 41 KB) แต่ TLS handshake ใช้จนเหลือ < 1.3 KB แล้วยังขอเพิ่ม (`X509 - Allocation of memory failed`) ลด buffer ทีละไม่กี่ KB ไม่พอ จึงส่ง HTTP ธรรมดาไป EC2 relay (`cloud/relay/`) ที่ส่งต่อเป็น HTTPS ไป ingest เดิม — ข้อมูลและ token ช่วงบอร์ด → EC2 **ไม่เข้ารหัส** · โค้ดยังรองรับ `https://` สำหรับบอร์ดที่มี PSRAM
 
 **อื่น ๆ:** พัก 10 s หลังส่งสำเร็จแต่ละก้อน, ไม่จอง buffer 16 KB (อ่าน SD ทีละ ~1.4 KB ตรงเข้า HTTPClient) · กรณี `https://` ถ้าไม่ใส่ `INGEST_ROOT_CA` ใน `secrets.h` = เข้ารหัสแต่ไม่ตรวจ cert ของ server
 
@@ -263,9 +263,9 @@ iot/firmware/
 | `code=502` | relay ติดต่อ API Gateway ไม่ได้ → ดู `journalctl -u iot-dt-relay` บน EC2 |
 | `Backlog` ไม่ลดทั้งที่ `WiFi:UP` | ดู `[UPL] … resend in` (server/relay ล่ม) — ข้อมูลยังอยู่ใน SD ส่งต่อเองเมื่อกลับมา |
 
-## 8. ส่งค่า realtime (issue #6)
+## 8. ส่งค่า realtime
 
-`rtTask` เปิด WebSocket **`ws://` ธรรมดา** ค้างไว้ที่ hub (`cloud/realtime-hub/`, สเปค 22) ซึ่งรันบน EC2 ตัวเดียวกับ relay ส่ง `hello` ตอนต่อได้ แล้ว `reading` ทุก 2 วินาที (ค่าเซนเซอร์ + health ตามสเปค 01 §3) ส่งไม่ได้ก็ทิ้ง ไม่เก็บคิว — ข้อมูลจริงยังขึ้นทาง CSV (§7)
+`rtTask` เปิด WebSocket **`ws://` ธรรมดา** ค้างไว้ที่ hub (`cloud/realtime-hub/`) ซึ่งรันบน EC2 ตัวเดียวกับ relay ส่ง `hello` ตอนต่อได้ แล้ว `reading` ทุก 2 วินาที (ค่าเซนเซอร์ + health ตาม [`docs/data-schema.md`](../../docs/data-schema.md)) ส่งไม่ได้ก็ทิ้ง ไม่เก็บคิว — ข้อมูลจริงยังขึ้นทาง CSV (§7)
 
 **เปิดใช้:**
 
@@ -277,7 +277,7 @@ iot/firmware/
 
 ว่าง Realtime URL หรือ `DEVICE_TOKEN` = ไม่ส่ง
 
-**ทำไมเป็น `ws://` (D22):** เหตุผลเดียวกับ §7 คือบอร์ดไม่มี RAM ทำ TLS ระหว่างอัด WAV — client เขียนเองบน `WiFiClient` (ไม่ต้องลงไลบรารีเพิ่ม) ใช้ RAM ราว buffer 1 KB + socket · token วิ่ง **ไม่เข้ารหัส** เหมือน relay
+**ทำไมเป็น `ws://`:** เหตุผลเดียวกับ §7 คือบอร์ดไม่มี RAM ทำ TLS ระหว่างอัด WAV — client เขียนเองบน `WiFiClient` (ไม่ต้องลงไลบรารีเพิ่ม) ใช้ RAM ราว buffer 1 KB + socket · token วิ่ง **ไม่เข้ารหัส** เหมือน relay
 
 | อาการ | วิธีแก้ |
 |---|---|

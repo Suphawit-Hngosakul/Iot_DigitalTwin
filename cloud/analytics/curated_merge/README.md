@@ -1,4 +1,4 @@
-# cloud/analytics/curated_merge — curated-merge (#32, spec 60 §2.1, D23, D24)
+# cloud/analytics/curated_merge — curated-merge
 
 Step Functions `iot-dt-curated-merge` รวม `satellite_grid` + `buildings_grid` + `readings_1min`
 เป็นตาราง Iceberg `iot_walking.cell_period` (S3: `curated/cell_period/`) ด้วย Athena `MERGE INTO`
@@ -23,7 +23,7 @@ Catch ทุก Task → NotifyFailure (SNS) → PipelineFailed
 | `month_<YYYY-MM>` | season ล่าสุดที่ปี ≤ ปีของเดือน | ทั้งเดือน 09:30–11:30 | ทั้งเดือน ทุกเวลา |
 
 - เซลล์ที่ IoT < `MIN_IOT_MINUTES` (5) → `air_temp_mean, humidity_mean, lux_mean, db_spl_mean` เป็น null (`n_iot_minutes` ยังเก็บค่าจริง)
-- `in_cover = false` ยังอยู่ในตาราง (ตัดตอนวิเคราะห์ใน #33)
+- `in_cover = false` ยังอยู่ในตาราง (ตัดออกตอนวิเคราะห์ใน `cloud/analytics/`)
 - ไม่มีข้อมูลอาคารของเซลล์ → คอลัมน์อาคารเป็น null, `in_cover = false`
 - จำนวนแถวต่อ (period, match_type) = จำนวนเซลล์ของ satellite batch (~6,829)
 

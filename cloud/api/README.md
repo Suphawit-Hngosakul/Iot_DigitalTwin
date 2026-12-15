@@ -1,6 +1,6 @@
-# cloud/api (issue #18, #34)
+# cloud/api
 
-API ให้เว็บดึงข้อมูล IoT ที่ผ่าน pipeline แล้ว (สเปค 40 §3) เว็บไม่ query Athena ตรง
+API ให้เว็บดึงข้อมูล IoT ที่ผ่าน pipeline แล้ว เว็บไม่ query Athena ตรง
 Lambda `iot-dt-api` (Python 3.12, role `iot-dt-api-lambda`, stdlib + boto3 ไม่ใช้ layer) หลัง HTTP API ของตัวเอง แยกจาก API ingest
 รายละเอียด request/response ดู `openapi.yaml`
 
@@ -12,19 +12,19 @@ Lambda `iot-dt-api` (Python 3.12, role `iot-dt-api-lambda`, stdlib + boto3 ไ�
 | GET | `/quality` | `device`, `from`, `to` (≤ 31 วัน) | `quality` รวมทุก session ต่อชั่วโมง + `covered_minutes`/`coverage` จาก `readings_1min` |
 | GET | `/days` | `device`, `month=YYYY-MM` | วันที่มีข้อมูลในเดือนนั้น (`date`, `minutes`, `hours`) ใช้กับปฏิทินเว็บ |
 | GET | `/layers` | `period` (ไม่ใส่ = composite ฤดูล่าสุด) | marker `curated/_success/satellite/` + `curated/satellite/layers/<period>/` (ไม่ใช้ Athena) |
-| GET | `/grid` | `period`, `vars`, `match=window\|all` (default all) | `cell_period` (Iceberg, #32) → GeoJSON กริด 90 m |
+| GET | `/grid` | `period`, `vars`, `match=window\|all` (default all) | `cell_period` (Iceberg) → GeoJSON กริด 90 m |
 | GET | `/grid/{cell_id}` | `period` | `cell_period` ทั้ง `window` และ `all` ของเซลล์เดียว (popup) |
-| GET | `/analytics/{metric}` | `period`, `match=window\|all` (default all) | `curated/analytics/<metric>/period=<p>/match=<m>.json` ที่ analytics (#33) เขียน |
+| GET | `/analytics/{metric}` | `period`, `match=window\|all` (default all) | `curated/analytics/<metric>/period=<p>/match=<m>.json` ที่ analytics เขียน |
 
 `metric` ที่รับ: `summary`, `correlation`, `regression`, `importance`, `groups`, `hotspot`, `spatial_autocorr`, `cell_attribution`, `station_diurnal` (ตัวสุดท้ายถ้ายังไม่มีไฟล์ จะคำนวณค่าเฉลี่ยรายชั่วโมงของ station จาก Athena ให้) ชื่ออื่น → 404, ไม่มีผลของ period นั้น → 404
 
 `openapi.yaml` ยังไม่มี `/analytics/{metric}`
 
-### satellite (#34)
+### satellite
 
 - `/layers` ตอบรายการ period ที่ publish แล้ว + ต่อ layer: `url` (presigned GET อายุ `LAYER_URL_TTL_S` = 3600 วินาที เพราะ bucket บล็อก public), `coordinates` (4 มุม [lon, lat] สำหรับ MapLibre), `legend`; `static_layers` = `building_density` (ต่อเซลล์ 90 m ไม่ขึ้นกับ period) อายุ URL จริงไม่เกินอายุ credentials ชั่วคราวของ role ใน Lambda
 - `/grid` และ `/grid/{cell_id}` ไม่ใส่ `period` = composite ฤดูล่าสุดที่ publish; รับ `scene_…`, `season_…`, `month_YYYY-MM`; `vars` ต้องอยู่ใน `GRID_VARS` (ค่าเริ่ม `lst_mean,ndvi_mean,ndbi_mean,builtup_pct`) ไม่ถูกต้อง → 400 ก่อนถึง Athena; ไม่มีข้อมูล → 404
-- รูปเซลล์ (Polygon) คำนวณจาก `cell_id` ใน Lambda ด้วย `common/grid.py` ไม่ต้องใช้ pyproj; ไม่มี footprint อาคารหรือเส้นเขต (D17)
+- รูปเซลล์ (Polygon) คำนวณจาก `cell_id` ใน Lambda ด้วย `common/grid.py` ไม่ต้องใช้ pyproj; ไม่มี footprint อาคารหรือเส้นเขต
 - ค่า IoT ใน `/grid` เป็น `null` จนกว่า IoT จะเข้ากริดหลักสี่
 
 ## กติกา
@@ -36,7 +36,7 @@ Lambda `iot-dt-api` (Python 3.12, role `iot-dt-api-lambda`, stdlib + boto3 ไ�
 - ผลของ request เดียวกันเก็บในหน่วยความจำ Lambda 60 วินาที (`CACHE_TTL_S`) ไม่ cache error
 - `/readings` ตอบเป็นตาราง `columns` + `rows` (array ของแถว) แทน object ต่อแถว เพราะ 1s × 6 ชม. ≈ 21,600 แถว ถ้าเป็น object จะเกินเพดาน response 6 MB ของ Lambda
 - CORS ตั้งที่ API Gateway (`api_allowed_origins` ใน Terraform, default `["*"]`)
-- ข้อมูลอาคารออกได้แค่ค่าต่อเซลล์ 90 m ห้ามมี endpoint ที่คืนอาคารรายหลังหรือเส้นขอบเขตเขต (D17)
+- ข้อมูลอาคารออกได้แค่ค่าต่อเซลล์ 90 m ห้ามมี endpoint ที่คืนอาคารรายหลังหรือเส้นขอบเขตเขต
 
 ## ค่าตั้งค่า (env ของ Lambda, Terraform ใส่ให้)
 

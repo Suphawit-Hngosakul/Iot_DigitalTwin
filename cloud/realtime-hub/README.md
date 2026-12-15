@@ -1,13 +1,13 @@
-# cloud/realtime-hub (issue #10, #23)
+# cloud/realtime-hub
 
-WebSocket hub รับค่าสดจากบอร์ดแล้วกระจายให้หน้าเว็บ (สเปค 22, D22) รันบน **EC2 ตัวเดียวกับ relay** คนละ process
+WebSocket hub รับค่าสดจากบอร์ดแล้วกระจายให้หน้าเว็บ รันบน **EC2 ตัวเดียวกับ relay** คนละ process
 
 ```
 ESP32 ── ws://<eip>:8081/device  (Authorization: Bearer <device token>) ──► hub.py ──► ws://<eip>:8081/live?device=<id|all> ── เว็บ
-ESP32 ── http://<eip>:8080/ingest ──► relay.py ── HTTPS ──► API Gateway /ingest   (ของ #7 เหมือนเดิม)
+ESP32 ── http://<eip>:8080/ingest ──► relay.py ── HTTPS ──► API Gateway /ingest   (เส้นทาง CSV เหมือนเดิม)
 ```
 
-- ไม่มี TLS เพราะบอร์ดไม่มี RAM พอทำ TLS ระหว่างอัด WAV (D20) — token วิ่ง plain text เหมือน relay
+- ไม่มี TLS เพราะบอร์ดไม่มี RAM พอทำ TLS ระหว่างอัด WAV — token วิ่ง plain text เหมือน relay
 - ตรวจ token ด้วย sha256 map ชุดเดียวกับ ingest (`DEVICE_TOKENS` = `{"<sha256>": "<device_id>"}`), token ผิด → HTTP 401 ตอน upgrade
 - ไม่เก็บข้อมูลถาวร เก็บแค่ค่าล่าสุดต่อเครื่องในหน่วยความจำ (ข้อมูลจริงขึ้นทาง CSV)
 - เว็บต่อแล้วได้ `status` + `reading` ล่าสุดทันที ตามด้วยข้อความใหม่; ไม่มีข้อความ 30 วินาที → `{"t":"status","online":false}`

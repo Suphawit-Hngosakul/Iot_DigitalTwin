@@ -1,15 +1,15 @@
 # cloud/satellite
 
-- `ingest/` — Lambda `satellite_ingest` (#27) ดึง Landsat 8/9 (LST, NDVI, NDBI) จาก Google Earth Engine ลง S3 `raw/satellite/` (ดู "satellite_ingest" ด้านล่าง) และสคริปต์ GEE Code Editor (`*.js`, ไม่เข้า zip ของ Lambda)
-- `pipeline/` — Step Functions `iot-dt-sat-pipeline` (#30, #31, spec 51) ตรวจ batch ใน `raw/satellite/` ด้วย data contract แล้วเขียน grid 90 m ลง `trusted/` + PNG layers ลง `curated/satellite/layers/` (ดู `pipeline/README.md`)
+- `ingest/` — Lambda `satellite_ingest` ดึง Landsat 8/9 (LST, NDVI, NDBI) จาก Google Earth Engine ลง S3 `raw/satellite/` (ดู "satellite_ingest" ด้านล่าง) และสคริปต์ GEE Code Editor (`*.js`, ไม่เข้า zip ของ Lambda)
+- `pipeline/` — Step Functions `iot-dt-sat-pipeline` ตรวจ batch ใน `raw/satellite/` ด้วย data contract แล้วเขียน grid 90 m ลง `trusted/` + PNG layers ลง `curated/satellite/layers/` (ดู `pipeline/README.md`)
 - `layer/` — สูตรสร้าง Lambda layer `earthengine-api` + `google-auth` (ใช้ร่วมกันทั้ง test Lambda และ `satellite_ingest`)
-- `test_lambda/` — Lambda ทดสอบว่าเรียก GEE ได้ (#25) ใช้ใน `cloud/infra/healthcheck.sh` ข้อ 9
+- `test_lambda/` — Lambda ทดสอบว่าเรียก GEE ได้ ใช้ใน `cloud/infra/healthcheck.sh` ข้อ 9
 
-## ยืนยันตัวกับ GEE (#25)
+## ยืนยันตัวกับ GEE
 
 ใช้ **Workload Identity Federation (WIF)** แทน service-account key: Lambda เอา credentials ของ role ตัวเอง (`iot-dt-satellite-lambda`) ไปแลกเป็น token ของ Google แล้ว impersonate service account `service-gee-iot@turnkey-tribute-511903-t6.iam.gserviceaccount.com` จึงไม่มี key ใน repo หรือใน SSM
 
-ค่า WIF (project number, pool, provider, service account) อยู่ในตัวแปร `gee_wif` ของ `cloud/infra/variables.tf` ไม่ใช่ความลับ Terraform สร้างเป็น JSON ส่งเข้า env `GEE_WIF_CONFIG` ของ Lambda ถ้าเปลี่ยน project (spec 50 ทาง ข) ให้ override `gee_project`, `gee_assets`, `gee_wif` ใน `terraform.tfvars` โดยไม่ต้องแก้โค้ด
+ค่า WIF (project number, pool, provider, service account) อยู่ในตัวแปร `gee_wif` ของ `cloud/infra/variables.tf` ไม่ใช่ความลับ Terraform สร้างเป็น JSON ส่งเข้า env `GEE_WIF_CONFIG` ของ Lambda ถ้าเปลี่ยน project ให้ override `gee_project`, `gee_assets`, `gee_wif` ใน `terraform.tfvars` โดยไม่ต้องแก้โค้ด
 
 ฝั่ง Google ต้องมี: identity pool + AWS provider ที่ผูกกับ AWS account ของเรา (1 AWS account = 1 provider ใส่ `provider_id` ของ account ที่ใช้ใน `gee_wif`, attribute condition อนุญาต `arn:aws:sts::<account>:assumed-role/iot-dt-satellite-lambda`), สิทธิ์ `roles/iam.workloadIdentityUser` ให้ principalSet `.../attribute.aws_role/<ค่า terraform output satellite_wif_role>` บน service account และ asset ที่แชร์ให้ service account แล้ว
 
@@ -33,7 +33,7 @@ aws lambda invoke --function-name iot-dt-satellite-test --payload '{}' \
 
 ถ้าล้มเหลว invocation จะขึ้น error (ดู log `/aws/lambda/iot-dt-satellite-test`) สาเหตุที่พบบ่อย: AWS account ไม่ตรงกับที่ผูกใน provider หรือ role ไม่อยู่ใน attribute condition, service account ยังไม่ได้สิทธิ์ `workloadIdentityUser`, asset ยังไม่ได้แชร์
 
-## satellite_ingest (#27)
+## satellite_ingest
 
 Lambda `iot-dt-satellite-ingest` (`ingest/handler.py` + `ingest/ingest.py`, timeout 900 s) ดึง Landsat 8/9 C2 L2 ของ AOI (`gee_assets`) แล้วเขียนลง bucket เดียวกับ IoT
 
@@ -41,7 +41,7 @@ Lambda `iot-dt-satellite-ingest` (`ingest/handler.py` + `ingest/ingest.py`, time
 - **ต่อวันที่:** รวมภาพวันเดียวกัน (สองแถว WRS / L8+L9) เป็น mosaic เดียว → ถ้าเมฆใน AOI > `satellite_max_cloud_pct` (40) หรือพิกเซลใสน้อยกว่า `satellite_min_valid_ratio` (0.15) บันทึกเหตุผลใน `skipped/` แล้วข้าม
 - **ไม่ดึงซ้ำ:** วันที่มี `_COMPLETE` หรือมีบันทึก `skipped/` แล้วจะไม่ถูกประเมินใหม่ ยกเว้นส่ง `"force": true`
 - **composite หน้าร้อน:** ถ้ารอบนั้นเจอวันที่ใหม่ในช่วง มี.ค.–พ.ค. จะสร้าง `season_<ปี>_03-05` ใหม่ให้เอง เฉพาะเมื่อชุดวันที่ต่างจาก `metadata.json` เดิม (พ้นฤดูแล้วจึงหยุดเอง)
-- **กริด:** ทุก reduce/download ใช้ `crsTransform = [30, 0, 660015, 0, -30, 1545015]` (ตรงกับ `cloud/pipeline/common/grid.py`) พิกเซลจึงตรงกับ pixel grid ของ Landsat และกริด 90 m ไม่ถูก resample (D11)
+- **กริด:** ทุก reduce/download ใช้ `crsTransform = [30, 0, 660015, 0, -30, 1545015]` (ตรงกับ `cloud/pipeline/common/grid.py`) พิกเซลจึงตรงกับ pixel grid ของ Landsat และกริด 90 m ไม่ถูก resample
 - **error:** ถ้ามีวันที่หรือ composite ที่ล้ม ส่วนที่สำเร็จยังเขียนลง S3 และอัปเดต catalog แต่ invocation จะ fail (เห็นใน Lambda Errors / log) แล้วรันซ้ำได้เพราะ idempotent
 
 ### โครงสร้างใน S3
@@ -57,7 +57,7 @@ raw/satellite/skipped/<YYYY-MM-DD>.json  # วันที่ที่ถูก�
 curated/satellite/catalog.json           # สารบัญ: ฉากล่าสุดที่ใช้ได้, composite ย้อนหลัง, สถานะรายเดือน (ให้เว็บ/API)
 ```
 
-`bands.tif` ถูก clip ตามขอบเขตจาก `laksi_boundary` (ข้อมูล กทม. ห้ามเผยแพร่, D17) ใช้ภายใน pipeline เท่านั้น ห้ามส่งไฟล์นี้ตรงไปเว็บ
+`bands.tif` ถูก clip ตามขอบเขตจาก `laksi_boundary` (ข้อมูล กทม. ห้ามเผยแพร่) ใช้ภายใน pipeline เท่านั้น ห้ามส่งไฟล์นี้ตรงไปเว็บ
 
 ### รันมือ / backfill
 
@@ -78,7 +78,7 @@ aws lambda invoke --function-name iot-dt-satellite-ingest --region ap-southeast-
 --payload '{"mode": "ingest", "start_date": "2024-03-01", "end_date": "2024-04-01", "dry_run": true}'
 ```
 
-ถ้า Lambda ติดเรื่องเวลา/ dependency: รัน `ingest.py` ฟังก์ชันเดียวกันบนเครื่องแล้วอัปขึ้น S3 ได้ (ผลใน S3 เหมือนกัน spec 50 §4)
+ถ้า Lambda ติดเรื่องเวลา/ dependency: รัน `ingest.py` ฟังก์ชันเดียวกันบนเครื่องแล้วอัปขึ้น S3 ได้ (ผลใน S3 เหมือนกัน)
 
 ### เทสต์
 

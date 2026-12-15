@@ -4,16 +4,15 @@
 
 อุปกรณ์คือ ESP32 ที่วัดเสียง แสง อุณหภูมิ ความชื้น และพิกัด GPS แล้วบันทึกลง SD card ทุก 1 วินาที พร้อมอัดเสียงดิบเป็นไฟล์ WAV
 **SD card คือแหล่งความจริง** ข้อมูลขึ้น cloud 2 ทาง:
-- **CSV** (#7, ทำแล้ว): `uploadTask` ส่ง HTTP ไป relay บน EC2 (`cloud/relay/`) ตาม cursor + backfill เพราะบอร์ดไม่มี RAM พอทำ TLS ระหว่างอัดเสียง
-- **realtime** (#6, ทำแล้ว): `rtTask` ส่ง `ws://` ไป hub บน EC2 ตัวเดียวกัน ส่งไม่ได้ก็ทิ้ง
+- **CSV** (ทำแล้ว): `uploadTask` ส่ง HTTP ไป relay บน EC2 (`cloud/relay/`) ตาม cursor + backfill เพราะบอร์ดไม่มี RAM พอทำ TLS ระหว่างอัดเสียง
+- **realtime** (ทำแล้ว): `rtTask` ส่ง `ws://` ไป hub บน EC2 ตัวเดียวกัน ส่งไม่ได้ก็ทิ้ง
 
-ยังไม่ได้ทำ: อัป WAV (#20) และโหมด station `DEVICE_MODE` (#39–#42)
+ยังไม่ได้ทำ: อัป WAV และโหมด station `DEVICE_MODE`
 
 | โฟลเดอร์ | เนื้อหา |
 |---|---|
 | `firmware/` | Arduino sketch ของ ESP32 (`firmware/main/`) |
 | `hardware/` | ตารางขา, รายการอุปกรณ์, ไฟล์ 3D กล่อง (`hardware/enclosure/*.stl`) |
-| `simulator/` | สคริปต์ Python จำลองอุปกรณ์ (ยังไม่ได้ทำ — issue #8) |
 | `tools/` | `legacy_log.py` แปลง log รุ่นเก่า (`spl_log_*.csv`) เป็น schema ปัจจุบันแล้วส่งเข้า ingest ปกติเรียกผ่าน `cloud/infra/post_apply.py iot` (เทสต์: `python -m pytest -q iot/tools/tests`) ไฟล์ CSV ใน `tools/raw/`, `tools/converted/` ไม่อยู่ใน git |
 
 ---
@@ -32,12 +31,12 @@
 | ตรวจคุณภาพข้อมูล | ค่าไม่ valid = ช่องว่าง, ค่านอกช่วงยังเขียนแต่ติด flag `*_OOR`, ไมค์เสียก็ยังเขียนแถวต่อ (`SPL_ERR`) |
 | จอ OLED | SH1106 แสดงเวลา, dB SPL + สถานะอัด, lux, อุณหภูมิ/ความชื้น, สถานะ GPS |
 | Setup Mode | กดปุ่ม BOOT ตอนบูต → ESP32 เปิด Wi-Fi AP `IoT-Walking-Setup` + หน้าเว็บ (captive portal) ตั้งค่า Device ID, Wi-Fi, ค่าคาลิเบต, ช่วงบันทึก, ตั้งเวลา RTC จากมือถือ โดยไม่ต้องแฟลชใหม่ |
-| Wi-Fi | ต่อค้างไว้ (`netTask`) หลุดแล้วต่อใหม่เองแบบ backoff ไม่แตะ SD (#5) |
-| อัป CSV ขึ้น cloud | `uploadTask` ส่งทีละ ≤ 300 แถวผ่าน relay ตาม cursor `.idx` เน็ตหลุดแล้วส่งย้อนหลังเอง (#7) |
-| ส่งค่าสด | `rtTask` ส่ง `reading` ทุก 2 วินาทีผ่าน `ws://` ไป hub (#6) |
+| Wi-Fi | ต่อค้างไว้ (`netTask`) หลุดแล้วต่อใหม่เองแบบ backoff ไม่แตะ SD |
+| อัป CSV ขึ้น cloud | `uploadTask` ส่งทีละ ≤ 300 แถวผ่าน relay ตาม cursor `.idx` เน็ตหลุดแล้วส่งย้อนหลังเอง |
+| ส่งค่าสด | `rtTask` ส่ง `reading` ทุก 2 วินาทีผ่าน `ws://` ไป hub |
 | ทนความผิดพลาด | watchdog รีบูตถ้า task ค้าง, I2S error ต่อเนื่อง → init ไดรเวอร์ใหม่, SD error → หยุดอัดแล้ว remount ทุก 10 วินาที, ไม่มี SD ก็ทำงานต่อ (จอขึ้น `NO SD CARD!`) |
 
-ยังไม่มี: อัป WAV ขึ้น cloud (#20), `DEVICE_MODE` แบบ station ตามสเปค 10
+ยังไม่มี: อัป WAV ขึ้น cloud, โหมดตั้งประจำจุด (station)
 
 ---
 
@@ -131,7 +130,7 @@ gpsTask / luxTask / dhtTask ─► อัปเดตค่าล่าสุด
 - **CSV:** เปิดไฟล์ค้างไว้และ flush ทุกแถว, `Record_ID` เพิ่มทุกแถวแม้เขียนพลาด → เลขที่ขาด = แถวที่หาย
 - **ถ้าไมค์ค้างเกิน 3 s:** `splValid = false` → แถวยังเขียนต่อแต่ dB ว่างและ Flags มี `SPL_ERR`, ปิด WAV ที่ค้าง
 
-### 4.3 รูปแบบ CSV (สเปคเต็ม: `.claude/specs/01-data-schema.md`)
+### 4.3 รูปแบบ CSV (รายละเอียด: [`docs/data-schema.md`](../docs/data-schema.md))
 
 ```
 Device_ID,Device_Type,Session,Record_ID,DateTime,dBA,dB_SPL,Lux,Temp_C,Humidity_pct,Latitude,Longitude,Altitude_m,Speed_kmh,Satellites,HDOP,GPS_Valid,Lux_Valid,DHT_Valid,Time_Valid,SPL_Valid,Flags

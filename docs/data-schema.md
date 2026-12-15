@@ -13,7 +13,7 @@ Device_ID,Device_Type,Session,Record_ID,DateTime,dBA,dB_SPL,Lux,Temp_C,Humidity_
 - `Device_Type` = `Mobile` หรือ `Stationary`
 - `DateTime` เวลาไทย `YYYY-MM-DD HH:MM:SS` ไม่มี offset ถ้าไม่มี RTC เป็นเลขวินาทีตั้งแต่บูต
 - ค่าที่เซนเซอร์ invalid เป็นช่องว่าง, `*_Valid` เป็น 0/1, `Flags` = `OK` หรือรหัสคั่น `;`
-- `dB_SPL` คือค่าหลัก, `dBA` ค่ารอง (D19)
+- `dB_SPL` คือค่าหลัก, `dBA` ค่ารอง
 
 ช่วงค่า (ตาม `config.h`): dB 30–120, Temp −40–80 °C, Humidity 0–100 %, HDOP > 5 = `GPS_POOR`
 
@@ -37,7 +37,7 @@ Partition: `device_id`, `date` (อยู่ใน path ไม่อยู่ใ
 | ตาราง | 1 แถว = | คอลัมน์ |
 |---|---|---|
 | `readings_1s` | 1 แถว CSV ที่ผ่าน | device_type, session, record_id, ts_local, ts_utc, db_spl, dba, lux, temp_c, humidity_pct, lat, lon, alt_m, speed_kmh, satellites, hdop |
-| `readings_1min` | 1 นาที × 1 เครื่อง | minute_local, minute_utc, n_rows, db_spl_mean/max/min, dba_mean, temp_c_mean, humidity_pct_mean, lux_mean, lat, lon, cell_id (#29) |
+| `readings_1min` | 1 นาที × 1 เครื่อง | minute_local, minute_utc, n_rows, db_spl_mean/max/min, dba_mean, temp_c_mean, humidity_pct_mean, lux_mean, lat, lon, cell_id |
 | `quality` | 1 session × 1 batch | batch_id, session, expected/received/missing/duplicate/invalid_rows, loss_rate, flag_counts (JSON) |
 
 ค่าเสียงรายนาทีใช้ mean/max/min ของค่ารายวินาที ไม่ใช้ Leq

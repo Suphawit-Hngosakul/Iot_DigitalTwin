@@ -1,4 +1,4 @@
-# cloud/pipeline (issue #11–#16)
+# cloud/pipeline
 
 Step Functions `iot-dt-iot-pipeline` รันทุกชั่วโมงนาทีที่ 5 เวลาไทย (EventBridge Scheduler) แปลง CSV ใน `raw/csv/` เป็น Parquet ใน `trusted/` + `curated/` (path ทั้งหมดดู [`docs/data-schema.md`](../../docs/data-schema.md)) deploy พร้อมทั้งระบบตาม [`docs/deploy.md`](../../docs/deploy.md)
 
@@ -6,7 +6,7 @@ Step Functions `iot-dt-iot-pipeline` รันทุกชั่วโมงน�
 cloud/pipeline/
 ├── statemachine/pipeline.asl.json
 ├── functions/
-│   ├── plan_batches/      # สร้างรายการ batch ให้ Map (D21)
+│   ├── plan_batches/      # สร้างรายการ batch ให้ Map
 │   ├── check_batch/
 │   ├── validate_batch/
 │   ├── transform_batch/   # รวม raw ทุก part ของชั่วโมงเป็น Parquet 1 ไฟล์ต่อตาราง

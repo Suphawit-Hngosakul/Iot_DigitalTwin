@@ -1,6 +1,6 @@
 # cloud/infra
 
-Terraform/OpenTofu ของทุกอย่างใน `cloud/` (D10) ใช้ AWS account ของตัวเอง region `ap-southeast-2` เท่านั้น (D27) ทุกบริการมี IAM role ของตัวเอง (module `iam`)
+Terraform/OpenTofu ของทุกอย่างใน `cloud/` ใช้ AWS account ของตัวเอง region `ap-southeast-2` เท่านั้น ทุกบริการมี IAM role ของตัวเอง (module `iam`)
 
 > **จะ deploy ดู [`docs/deploy.md`](../../docs/deploy.md)** ไฟล์นี้เป็นเอกสารอ้างอิงของโฟลเดอร์ infra เท่านั้น
 
@@ -20,20 +20,20 @@ Terraform/OpenTofu ของทุกอย่างใน `cloud/` (D10) ใช
 
 ## module
 
-| module | สเปค | สร้างอะไร | เปิด/ปิด |
-|---|---|---|---|
-| `storage` | 01 | S3 data lake (block public, SSE-S3, BucketOwnerEnforced) + lifecycle `athena-results/` 7 วัน สร้าง bucket ด้วย `ensure_bucket.py` | — |
-| `iam` | 00 | role ต่อบริการ `iot-dt-<service>-lambda` + `iot-dt-sfn` (Step Functions) + `iot-dt-trigger` (EventBridge/Scheduler) | — |
-| `ingest` | 20 | Lambda `iot-dt-ingest` + HTTP API `POST /ingest` | — |
-| `relay` | 10, 22 | EC2 t3.micro + Elastic IP: relay HTTP :8080 (`cloud/relay/`) + realtime hub `ws://` :8081 (`cloud/realtime-hub/`) ไม่เปิด port 22 เข้าผ่าน SSM | `relay_enabled`, `hub_enabled` |
-| `pipeline` | 30 | Lambda 6 ตัว `iot-dt-iot-*` + Step Functions `iot-dt-iot-pipeline` + Scheduler ทุกชั่วโมงนาทีที่ 5 + SNS `iot-dt-iot-pipeline-alerts` | `pipeline_schedule_enabled` |
-| `catalog` | 40 | Glue database `iot_walking` (partition projection) + Athena workgroup `iot_walking` + saved queries | — |
-| `api` | 40 | Lambda `iot-dt-api` + HTTP API `iot-dt-api` (`cloud/api/`) | — |
-| `satellite` | 50 | layer `iot-dt-gee` + Lambda `iot-dt-satellite-test`, `iot-dt-satellite-ingest` (timeout 900 s) + EventBridge รายวัน 09:00 น. | `satellite_enabled`, `satellite_ingest_schedule` |
-| `satellite_pipeline` | 32, 51 | Lambda 6 ตัว `iot-dt-sat-*` + Step Functions `iot-dt-sat-pipeline` + rule `iot-dt-sat-complete` (S3 `_COMPLETE`) | `satellite_pipeline_enabled`, `satellite_pipeline_trigger_enabled` |
-| `curated_merge` | 60 §2.1 | Lambda 4 ตัว `iot-dt-curated-*` + Step Functions `iot-dt-curated-merge` + rule `iot-dt-curated-published` + Scheduler รายวัน 10:00 น. → ตาราง Iceberg `cell_period` | `curated_merge_enabled`, `curated_merge_trigger_enabled`, `curated_merge_daily_schedule` |
-| `analytics` | 60 §3 | Lambda `iot-dt-analytics-*` + Step Functions `iot-dt-analytics` + rule `iot-dt-analytics-merge-published` + Scheduler อาทิตย์ 11:00 น. (`cloud/analytics/`) | `analytics_enabled`, `analytics_trigger_enabled`, `analytics_weekly_schedule` |
-| `web` | 70 | bucket ของเว็บ + `config.json` (Terraform เขียนเอง) + CloudFront (HTTPS, `wss://…/live`) หรือ S3 static website (HTTP) | `web_cdn_enabled` |
+| module | สร้างอะไร | เปิด/ปิด |
+|---|---|---|
+| `storage` | S3 data lake (block public, SSE-S3, BucketOwnerEnforced) + lifecycle `athena-results/` 7 วัน สร้าง bucket ด้วย `ensure_bucket.py` | — |
+| `iam` | role ต่อบริการ `iot-dt-<service>-lambda` + `iot-dt-sfn` (Step Functions) + `iot-dt-trigger` (EventBridge/Scheduler) | — |
+| `ingest` | Lambda `iot-dt-ingest` + HTTP API `POST /ingest` | — |
+| `relay` | EC2 t3.micro + Elastic IP: relay HTTP :8080 (`cloud/relay/`) + realtime hub `ws://` :8081 (`cloud/realtime-hub/`) ไม่เปิด port 22 เข้าผ่าน SSM | `relay_enabled`, `hub_enabled` |
+| `pipeline` | Lambda 6 ตัว `iot-dt-iot-*` + Step Functions `iot-dt-iot-pipeline` + Scheduler ทุกชั่วโมงนาทีที่ 5 + SNS `iot-dt-iot-pipeline-alerts` | `pipeline_schedule_enabled` |
+| `catalog` | Glue database `iot_walking` (partition projection) + Athena workgroup `iot_walking` + saved queries | — |
+| `api` | Lambda `iot-dt-api` + HTTP API `iot-dt-api` (`cloud/api/`) | — |
+| `satellite` | layer `iot-dt-gee` + Lambda `iot-dt-satellite-test`, `iot-dt-satellite-ingest` (timeout 900 s) + EventBridge รายวัน 09:00 น. | `satellite_enabled`, `satellite_ingest_schedule` |
+| `satellite_pipeline` | Lambda 6 ตัว `iot-dt-sat-*` + Step Functions `iot-dt-sat-pipeline` + rule `iot-dt-sat-complete` (S3 `_COMPLETE`) | `satellite_pipeline_enabled`, `satellite_pipeline_trigger_enabled` |
+| `curated_merge` | Lambda 4 ตัว `iot-dt-curated-*` + Step Functions `iot-dt-curated-merge` + rule `iot-dt-curated-published` + Scheduler รายวัน 10:00 น. → ตาราง Iceberg `cell_period` | `curated_merge_enabled`, `curated_merge_trigger_enabled`, `curated_merge_daily_schedule` |
+| `analytics` | Lambda `iot-dt-analytics-*` + Step Functions `iot-dt-analytics` + rule `iot-dt-analytics-merge-published` + Scheduler อาทิตย์ 11:00 น. (`cloud/analytics/`) | `analytics_enabled`, `analytics_trigger_enabled`, `analytics_weekly_schedule` |
+| `web` | bucket ของเว็บ + `config.json` (Terraform เขียนเอง) + CloudFront (HTTPS, `wss://…/live`) หรือ S3 static website (HTTP) | `web_cdn_enabled` |
 
 เวลาทั้งหมดในตารางเป็นเวลาไทย ทุกส่วนเปิดเป็นค่าเริ่มต้น ถ้าปิดชั้นดาวเทียม ให้ปิดชั้นที่ต่อจากมันด้วย: `satellite` → `satellite_pipeline` → `curated_merge` → `analytics` ปิดแล้ว deploy จะลบ resource ของชั้นนั้น แต่ข้อมูลใน bucket ยังอยู่
 
@@ -111,7 +111,7 @@ S3 เปลี่ยนชื่อ bucket ไม่ได้ ต้องส�
 - ใน Athena console เลือก workgroup `iot_walking` ก่อน (ผลไป `s3://<bucket>/athena-results/` ลบหลัง 7 วัน) ตัวอย่าง query อยู่ใน Saved queries และ `modules/catalog/queries/`
 - ทุก query ควรมี `WHERE device_id = ... AND date = ...` ถ้าสแกนเกิน `athena_bytes_scanned_cutoff` (default 1 GiB) Athena จะยกเลิก
 - query ที่ไม่มีเงื่อนไข `date` ทำให้ Athena list S3 ทุก partition ที่ projection สร้าง (เครื่อง × วัน × 24 ชม. สำหรับ `raw_csv`) จะช้ามากแม้ข้อมูลน้อย จึงตั้ง `catalog_date_start` ใกล้วันที่มีข้อมูลจริง (default 2026-03-01 = วันแรกของ log รุ่นเก่าของ IOTW-A001 ที่ import เข้ามา) และควรใส่ `date` ทุกครั้ง
-- `satellite_grid` (#31) อ่าน `trusted/satellite_grid/period_type=<scene|season>/year=<YYYY>/` ที่ WriteTrusted เขียน (1 ไฟล์ต่อ batch) partition `period_type` (string) + `year` (int, ช่วง `satellite_year_range` ใน module default `2013,2035`) ควรใส่ `WHERE period_type = ... AND year = ...` ทุกครั้ง ตัวอย่างคือ saved query `satellite-grid-per-batch`
+- `satellite_grid` อ่าน `trusted/satellite_grid/period_type=<scene|season>/year=<YYYY>/` ที่ WriteTrusted เขียน (1 ไฟล์ต่อ batch) partition `period_type` (string) + `year` (int, ช่วง `satellite_year_range` ใน module default `2013,2035`) ควรใส่ `WHERE period_type = ... AND year = ...` ทุกครั้ง ตัวอย่างคือ saved query `satellite-grid-per-batch`
 
 ### api
 
@@ -132,7 +132,7 @@ aws athena get-query-execution --query-execution-id $QID \
 aws athena get-query-results --query-execution-id $QID --output table
 ```
 
-### curated_merge (#32)
+### curated_merge
 
 - ตาราง `cell_period` สร้างโดย Lambda ด้วย `CREATE TABLE IF NOT EXISTS` (Iceberg ต้องสร้างผ่าน Athena DDL ไม่ใช่ Terraform) จึงไม่อยู่ใน `terraform state`; ลบตารางต้อง `DROP TABLE` ใน Athena แล้วลบ `curated/cell_period/` กับ `curated/_success/merge/` เอง
 - รันมือ: `{}` = merge ทุก period ที่ stale, `{"periods": ["scene_2024-03-17"], "mode": "force"}` = บังคับ period นั้น

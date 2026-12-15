@@ -1,6 +1,6 @@
 # cloud/relay
 
-EC2 relay สำหรับบอร์ด ESP32 ที่ไม่มี RAM พอทำ TLS ระหว่างอัดเสียง (ตัดสินใจ 2026-11-17, สเปค 10 §10)
+EC2 relay สำหรับบอร์ด ESP32 ที่ไม่มี RAM พอทำ TLS ระหว่างอัดเสียง
 
 ```
 ESP32 --HTTP :8080--> EC2 relay.py --HTTPS--> API Gateway POST /ingest --> Lambda --> S3

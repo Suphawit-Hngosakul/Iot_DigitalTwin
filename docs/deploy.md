@@ -60,8 +60,8 @@ winget install --id Git.Git -e
 
 ```bash
 cd ~                                   # ต้อง clone ใน home เท่านั้น CloudShell ล้าง /tmp ทุก session
-git clone https://github.com/suphawit-hngosakul/iot_digitaltwin.git
-cd iot_digitaltwin && git checkout develop
+git clone https://github.com/ComSciThammasatU-CSAR/2569-1-cs403-final-submission-68-2_41_ppr-s2.git
+cd 2569-1-cs403-final-submission-68-2_41_ppr-s2
 bash cloud/infra/setup-cloudshell.sh   # ติดตั้ง Terraform ลง ~/bin + ตั้ง TF_DATA_DIR (รันซ้ำได้)
 source ~/.bashrc
 ```
@@ -96,12 +96,11 @@ CloudShell มี home แค่ 1 GB จึงต้องเก็บ provider
 ## ขั้น 3: เอาโค้ดมา
 
 ```
-git clone https://github.com/suphawit-hngosakul/iot_digitaltwin.git
-cd iot_digitaltwin
-git checkout develop
+git clone https://github.com/ComSciThammasatU-CSAR/2569-1-cs403-final-submission-68-2_41_ppr-s2.git
+cd 2569-1-cs403-final-submission-68-2_41_ppr-s2
 ```
 
-ถ้ามี repo ในเครื่องอยู่แล้ว แค่ `git checkout develop` แล้ว `git pull`
+ถ้ามี repo ในเครื่องอยู่แล้ว แค่ `git pull`
 
 ---
 
@@ -169,7 +168,7 @@ web_cdn_enabled = false
 วาง `buildings.geojson` ไว้ที่ `web/public/data/buildings.geojson` ก่อน deploy
 
 - ไฟล์นี้ **ไม่อยู่ใน git** (gitignore) ต้องคัดลอกมาเองทุกเครื่องที่ deploy
-- สร้างจาก `building.shp` ด้วย `python web/scripts/convert_buildings.py` (D26) ห้ามเอา `building.shp` / `bounary.shp` ขึ้นที่ public (D17)
+- สร้างจาก `building.shp` ด้วย `python web/scripts/convert_buildings.py` ห้ามเอา `building.shp` / `bounary.shp` ขึ้นที่ public
 - ถ้าไม่มีไฟล์นี้ deploy ได้ปกติ แต่แผนที่จะแสดงอาคารตัวอย่างแทน (`deploy.py` จะขึ้น `note:` เตือน)
 
 ---
@@ -178,7 +177,7 @@ web_cdn_enabled = false
 
 ข้ามได้ถ้ายังไม่ใช้ดาวเทียม (ส่วนอื่นทำงานได้ปกติ) หรือปิดไว้ก่อนด้วย `satellite_enabled = false` ใน tfvars
 
-Lambda ยืนยันตัวกับ GEE ด้วย **Workload Identity Federation (WIF)** ของ project ที่เป็นของ Get ไม่มี key ใน repo ต้องให้เจ้าของ project ทำ:
+Lambda ยืนยันตัวกับ GEE ด้วย **Workload Identity Federation (WIF)** ของ GCP project ของทีม ไม่มี key ใน repo ต้องให้เจ้าของ project ทำ:
 
 1. เพิ่ม AWS provider ใน identity pool สำหรับ account id ใหม่ (1 account = 1 provider) แล้วเอา `provider_id` มาใส่ `gee_wif` ใน tfvars:
    ```hcl
@@ -260,7 +259,7 @@ satellite_wif_role   iot-dt-satellite-lambda        (ให้สิทธิ์
 2. flash ใหม่ (ดู [`iot/firmware/README.md`](../iot/firmware/README.md) ข้อ 1)
 3. ถ้าเคยตั้ง URL ในหน้า Setup ของบอร์ด ค่าในหน้า Setup จะ **ทับ** `secrets.h` ต้องแก้ในหน้า Setup ด้วย
 
-ใช้ `relay_url` (HTTP) เท่านั้น ห้ามใช้ `ingest_url` (HTTPS) เพราะบอร์ดไม่มี RAM พอทำ TLS ระหว่างอัดเสียง (D20)
+ใช้ `relay_url` (HTTP) เท่านั้น ห้ามใช้ `ingest_url` (HTTPS) เพราะบอร์ดไม่มี RAM พอทำ TLS ระหว่างอัดเสียง
 
 ### 9.3 เติมข้อมูลย้อนหลัง
 

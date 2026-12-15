@@ -16,9 +16,9 @@ python -m pytest -q
 | `test_schema.py` | header CSV, แถว, `clean_row`, batch_id, S3 key, ตาราง Parquet, `devices.csv` | 30 |
 | `test_grid.py` | กริด 90 m (`common/grid.py`) | 11 |
 | `test_satellite_schema.py` | schema ดาวเทียม (`common/satellite_schema.py`) | 9 |
-| `test_contract.py` | data contract YAML (spec 32): ระดับ BLOCK / STANDARDIZE / WARN | 13 |
+| `test_contract.py` | data contract YAML: ระดับ BLOCK / STANDARDIZE / WARN | 13 |
 | `test_catalog_schema.py` | ตาราง Glue ใน `modules/catalog` ตรงกับ `schema.py` | 7 |
-| `test_plan_batches.py` | PlanBatches (D21) | 15 |
+| `test_plan_batches.py` | PlanBatches | 15 |
 | `test_check_batch.py` | CheckBatch | 16 |
 | `test_pipeline_steps.py` | Validate / Transform / Verify / Quarantine (ต้องมี pyarrow) | 28 |
 | `test_statemachine.py` | ASL ของ state machine | 2 |
@@ -120,7 +120,7 @@ python -m pytest -q
 | `test_tables_do_not_repeat_partition_keys` / `test_arrow_schema` | ตารางไม่ซ้ำคอลัมน์ partition และสร้าง pyarrow schema ได้ |
 | `test_s3_keys` | path ของ raw/trusted/curated ถูกรูป และชื่อผิด → error |
 
-## test_plan_batches.py (#11/#12, D21)
+## test_plan_batches.py
 
 | test | ตรวจอะไร |
 |---|---|
@@ -134,7 +134,7 @@ python -m pytest -q
 | `test_handler_scheduled` / `test_handler_uses_real_devices_csv` | input จาก Scheduler → output ที่ Map ใช้ |
 | `test_manual_batch_ids_pass_unfiltered` | รันมือ: `batch_ids` ผ่านตามที่ส่ง (Check ตัดสินเอง) |
 
-## test_check_batch.py (#12)
+## test_check_batch.py
 
 | test | สถานะที่คาด |
 |---|---|
@@ -145,7 +145,7 @@ python -m pytest -q
 | `test_backfill_chunk_makes_changed`, `test_replaced_content_makes_changed`, `test_force_on_published_is_changed` | CHANGED |
 | `test_hash_ignores_order_and_size` | hash ไม่ขึ้นกับลำดับ |
 
-## test_pipeline_steps.py (#13–#16, ต้องมี pyarrow)
+## test_pipeline_steps.py (ต้องมี pyarrow)
 
 ใช้ moto จำลอง S3 วาง CSV ใน `raw/csv/...` แล้วเรียก handler ตามลำดับเดียวกับ state machine
 
@@ -170,13 +170,13 @@ python -m pytest -q
 | `test_speed_filter_nulls_jump` | จุด GPS ที่เร็วเกิน 30 km/h จากจุดก่อน → lat/lon เป็น null |
 | `test_speed_filter_reanchors_after_bad_first_fix` | จุดแรกเพี้ยน → เสียพิกัดแค่ 3 จุดแล้วยึดจุดใหม่ ไม่เสียทั้งชั่วโมง |
 | `test_station_uses_registry_position` | Stationary ใช้พิกัดจาก devices.csv |
-| `test_readings_1min_populates_cell_id` | readings_1min ได้ cell_id จาก GPS จุดแรกของนาที (grid.py, #29) |
+| `test_readings_1min_populates_cell_id` | readings_1min ได้ cell_id จาก GPS จุดแรกของนาที (grid.py) |
 | `test_readings_1min_station_cell_id_from_registry` | Stationary ได้ cell_id จากพิกัดใน devices.csv |
 | `test_verify_publishes_then_check_says_already_processed` | Verify เขียน manifest แล้ว CheckBatch รอบถัดไปได้ ALREADY_PROCESSED, มี part ใหม่ → CHANGED |
 | `test_verify_mismatch_raises` | จำนวนแถวไม่ตรง → `VerifyMismatch` |
 | `test_count_data_lines_matches_parser` | ตัวนับบรรทัดของ Verify ตรงกับ parser (บรรทัดว่าง/BOM) |
 | `test_stray_quote_does_not_swallow_following_lines` | บรรทัดเสียที่มี `"` ไม่กลืนบรรทัดถัดไป → Verify ไม่ล้ม, บรรทัดนั้นเป็น PARSE_ERROR |
 
-## test_statemachine.py (#11)
+## test_statemachine.py
 
 แทนค่า `${...}` ใน `statemachine/pipeline.asl.json` แบบเดียวกับ Terraform แล้วตรวจโครง: ทุก state ไปถึงได้, ทุก `Next` มีจริง, ทุกเส้นทางใน Map จบที่ Published / Quarantined / StopAlreadyProcessed / StopAlreadyQuarantined / NoData / InvalidInput / PipelineFailed และทุก Task มี Retry + Catch
