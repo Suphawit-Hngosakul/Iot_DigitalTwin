@@ -351,6 +351,7 @@ PowerShell มี `curl` เป็นชื่อแฝงของ `Invoke-WebR
 | อาการ | สาเหตุ / วิธีแก้ |
 |---|---|
 | `'terraform' not found on PATH` (หรือ aws/npm) | ยังไม่ติดตั้ง หรือติดตั้งแล้วยังไม่ได้เปิด terminal ใหม่ (ขั้น 1) |
+| `'tsc' is not recognized` / `'vite' is not recognized` | `web/node_modules` ติดตั้งไม่ครบ รัน `python cloud/infra/deploy.py --npm-ci` |
 | `python_cmd 'python' not found` | เครื่องมีแค่ `python3` → ใส่ `python_cmd = "python3"` ใน tfvars |
 | `terraform.tfvars is missing` | ยังไม่ได้ทำขั้น 5 |
 | `explicit deny in a service control policy` | region ผิด รัน `aws configure set region ap-southeast-2` และเช็กตัวแปร `region` ใน tfvars |

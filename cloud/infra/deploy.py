@@ -4,7 +4,7 @@
 Terraform lists the files of web/dist when it plans, so the web must be built
 before every apply that should ship web changes. This script does, in order:
 
-  1. web      npm ci (only when web/node_modules is missing, or with --npm-ci)
+  1. web      npm ci (when web/node_modules is missing or incomplete, or with --npm-ci)
               npm run build -> web/dist (public/data/buildings.geojson is copied
               in if it exists; without it the map shows mock buildings)
   2. init     terraform init (only when .terraform/ is missing, or with --init)
@@ -65,7 +65,8 @@ def run(cmd: list[str], cwd: Path) -> None:
 
 def build_web(npm_ci: bool) -> None:
     npm = tool("npm")
-    if npm_ci or not (WEB / "node_modules").is_dir():
+    # .bin is created last by npm, so a missing one means an install that did not finish
+    if npm_ci or not (WEB / "node_modules" / ".bin").is_dir():
         run([npm, "ci"], WEB)
     if not (WEB / "public" / "data" / "buildings.geojson").is_file():
         print("note: web/public/data/buildings.geojson not found -> the map uses mock buildings "
